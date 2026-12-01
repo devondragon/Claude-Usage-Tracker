@@ -266,7 +266,8 @@ class KeychainService {
     /// Reads a profile secret DIRECTLY from the keychain (bypassing the in-memory
     /// cache) and compares it to the expected value. Used to verify a write truly
     /// landed before the caller scrubs the plaintext copy — a phantom write must
-    /// never cost the user their credentials.
+    /// never cost the user their credentials. A value already read back (or
+    /// loaded) since its last write is trusted without another read (#366).
     func verifyProfileSecret(_ expected: String, profileId: UUID, field: ProfileSecretField) -> Bool {
         let account = profileSecretAccount(profileId, field)
         cacheLock.lock()
