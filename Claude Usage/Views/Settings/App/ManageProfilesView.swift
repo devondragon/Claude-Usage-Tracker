@@ -134,6 +134,25 @@ struct ManageProfilesView: View {
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
 
+                            // Show Session Toggle. Session and week cannot both be
+                            // off, so each toggle is disabled while it is the only
+                            // one on.
+                            SettingToggle(
+                                title: "multiprofile.show_session".localized,
+                                description: "multiprofile.show_session_description".localized,
+                                isOn: Binding(
+                                    get: { profileManager.multiProfileConfig.showSession },
+                                    set: { showSession in
+                                        var config = profileManager.multiProfileConfig
+                                        guard showSession || config.showWeek else { return }
+                                        config.showSession = showSession
+                                        profileManager.updateMultiProfileConfig(config)
+                                        NotificationCenter.default.post(name: .multiProfileConfigChanged, object: nil)
+                                    }
+                                )
+                            )
+                            .disabled(!profileManager.multiProfileConfig.showWeek)
+
                             // Show Week Toggle
                             SettingToggle(
                                 title: "multiprofile.show_week".localized,
@@ -142,12 +161,14 @@ struct ManageProfilesView: View {
                                     get: { profileManager.multiProfileConfig.showWeek },
                                     set: { showWeek in
                                         var config = profileManager.multiProfileConfig
+                                        guard showWeek || config.showSession else { return }
                                         config.showWeek = showWeek
                                         profileManager.updateMultiProfileConfig(config)
                                         NotificationCenter.default.post(name: .multiProfileConfigChanged, object: nil)
                                     }
                                 )
                             )
+                            .disabled(!profileManager.multiProfileConfig.showSession)
 
                             // Show Profile Label Toggle
                             SettingToggle(

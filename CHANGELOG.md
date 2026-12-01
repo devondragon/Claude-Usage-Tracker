@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Themes for the menu bar icons and the popover**: Settings → Theme offers System (the existing look, still the default), Grid (black glass and cyan light lines, styled after Tron Legacy), Night City (neon yellow, cyan, and red with cut corners and segmented bars, styled after Cyberpunk 2077), and Phosphor (an amber CRT terminal). A theme sets the status colors, fonts, bar shapes, and glow in every menu bar icon style, single-profile and multi-profile, with separate colors for a light menu bar, and restyles the popover's background, rows, header, and open animation. Critical usage pulses, glitches, or blinks depending on the theme; animations are off when Reduce Motion is on. The theme is app-wide, not per profile. Orbitron, Exo 2, Rajdhani, Share Tech Mono, and VT323 are bundled under the SIL Open Font License.
+- **Show Session option for multi-profile display** (upstream #373): a "Show Session Usage" toggle next to "Show Week Usage" lets every profile show its weekly value only, in all four multi-profile icon styles. One of the two toggles always stays on. A profile whose usage response has no weekly limit keeps its session value when session is hidden, and spend-limited profiles and plans with no 5-hour limit draw their single bar as before.
 
 ### Changed
 

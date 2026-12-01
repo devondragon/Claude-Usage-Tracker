@@ -184,7 +184,7 @@ class ProfileManager: ObservableObject {
         DispatchQueue.main.async { [weak self] in
             self?.multiProfileConfig = config
             self?.profileStore.saveMultiProfileConfig(config)
-            LoggingService.shared.log("Updated multi-profile config: style=\(config.iconStyle.rawValue), showWeek=\(config.showWeek)")
+            LoggingService.shared.log("Updated multi-profile config: style=\(config.iconStyle.rawValue), showSession=\(config.showSession), showWeek=\(config.showWeek)")
         }
     }
 

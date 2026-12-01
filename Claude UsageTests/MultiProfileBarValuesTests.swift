@@ -101,4 +101,121 @@ final class MultiProfileBarValuesTests: XCTestCase {
 
         XCTAssertTrue(MultiProfileBarValues.make(for: usage, showWeek: true, now: now).isSpend)
     }
+
+    // MARK: - Show Session / Show Week (upstream #373)
+
+    private func sessionLimitedUsage() -> ClaudeUsage {
+        let current = Date()
+        var usage = ClaudeUsage.empty
+        usage.sessionPercentage = 42
+        usage.sessionResetTime = current.addingTimeInterval(2 * 3600)
+        usage.weeklyPercentage = 31
+        usage.weeklyResetTime = current.addingTimeInterval(3 * 86_400)
+        return usage
+    }
+
+    func testSessionHiddenDrawsOnlyWeeklyBar() {
+        let values = MultiProfileBarValues.make(
+            for: sessionLimitedUsage(), showSession: false, showWeek: true, now: Date()
+        )
+
+        XCTAssertEqual(values.primaryUsed, 31)
+        XCTAssertNotNil(values.primaryElapsed)
+        XCTAssertNil(values.secondaryUsed)
+        XCTAssertNil(values.secondaryElapsed)
+        XCTAssertFalse(values.isSpend)
+    }
+
+    func testWeekHiddenDrawsOnlySessionBar() {
+        let values = MultiProfileBarValues.make(
+            for: sessionLimitedUsage(), showSession: true, showWeek: false, now: Date()
+        )
+
+        XCTAssertEqual(values.primaryUsed, 42)
+        XCTAssertNil(values.secondaryUsed)
+        XCTAssertNil(values.secondaryElapsed)
+    }
+
+    func testBothHiddenFallsBackToSessionBar() {
+        // The settings UI prevents this; a profile must still draw something.
+        let values = MultiProfileBarValues.make(
+            for: sessionLimitedUsage(), showSession: false, showWeek: false, now: Date()
+        )
+
+        XCTAssertEqual(values.primaryUsed, 42)
+        XCTAssertNil(values.secondaryUsed)
+    }
+
+    func testSessionHiddenWithoutWeeklyLimitKeepsSessionBar() {
+        var usage = sessionLimitedUsage()
+        usage.hasWeeklyWindow = false
+
+        let values = MultiProfileBarValues.make(
+            for: usage, showSession: false, showWeek: true, now: Date()
+        )
+
+        XCTAssertEqual(values.primaryUsed, 42)
+        XCTAssertNil(values.secondaryUsed)
+    }
+
+    func testNoSessionPlanIgnoresBothToggles() {
+        var usage = ClaudeUsage.empty
+        usage.hasSessionWindow = false
+        usage.planHasNoSessionLimit = true
+        usage.weeklyPercentage = 18
+        usage.weeklyResetTime = now.addingTimeInterval(2 * 86_400)
+
+        for showSession in [true, false] {
+            for showWeek in [true, false] {
+                let values = MultiProfileBarValues.make(
+                    for: usage, showSession: showSession, showWeek: showWeek, now: now
+                )
+                XCTAssertEqual(values.primaryUsed, 18)
+                XCTAssertNil(values.secondaryUsed)
+                XCTAssertFalse(values.isSpend)
+            }
+        }
+    }
+
+    func testSpendProfileIgnoresSessionToggle() {
+        var usage = ClaudeUsage.empty
+        usage.hasSessionWindow = false
+        usage.hasWeeklyWindow = false
+        usage.costUsed = 2985
+        usage.costLimit = 150000
+
+        let values = MultiProfileBarValues.make(for: usage, showSession: false, showWeek: true, now: now)
+        XCTAssertTrue(values.isSpend)
+        XCTAssertNil(values.secondaryUsed)
+    }
+
+    // MARK: - Config decoding
+
+    func testConfigDecodesOldDataWithoutShowSession() throws {
+        let json = #"{"iconStyle":"percentage","showWeek":false,"showProfileLabel":true}"#
+        let config = try JSONDecoder().decode(MultiProfileDisplayConfig.self, from: Data(json.utf8))
+
+        XCTAssertTrue(config.showSession)
+        XCTAssertFalse(config.showWeek)
+        XCTAssertEqual(config.iconStyle, .percentage)
+    }
+
+    func testConfigNeverDecodesBothHidden() throws {
+        let json = #"{"iconStyle":"concentric","showSession":false,"showWeek":false,"showProfileLabel":true}"#
+        let config = try JSONDecoder().decode(MultiProfileDisplayConfig.self, from: Data(json.utf8))
+
+        XCTAssertTrue(config.showSession)
+        XCTAssertFalse(config.showWeek)
+    }
+
+    func testConfigRoundTripsShowSession() throws {
+        var config = MultiProfileDisplayConfig.default
+        XCTAssertTrue(config.showSession)
+        config.showSession = false
+        let data = try JSONEncoder().encode(config)
+        let decoded = try JSONDecoder().decode(MultiProfileDisplayConfig.self, from: data)
+
+        XCTAssertFalse(decoded.showSession)
+        XCTAssertTrue(decoded.showWeek)
+    }
 }
