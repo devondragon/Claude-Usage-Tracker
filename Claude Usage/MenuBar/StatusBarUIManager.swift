@@ -371,10 +371,16 @@ final class StatusBarUIManager {
             let usage = profile.claudeUsage ?? ClaudeUsage.empty
             let showRemaining = config.showRemainingPercentage
 
-            // Bar values: session + week normally, one spend bar for a
-            // spend-limited profile, one weekly bar for a plan with no
-            // session limit.
-            let values = MultiProfileBarValues.make(for: usage, showWeek: config.showWeek, now: Date())
+            // Bar values: session and/or week per the Show Session and
+            // Show Week settings, one spend bar for a spend-limited profile,
+            // one weekly bar for a plan with no session limit. Every style
+            // below draws `primary` as its first (or only) value.
+            let values = MultiProfileBarValues.make(
+                for: usage,
+                showSession: config.showSession,
+                showWeek: config.showWeek,
+                now: Date()
+            )
             let hasSecond = values.secondaryUsed != nil
             let sessionUsed = values.primaryUsed
             let weekUsed = values.secondaryUsed ?? 0

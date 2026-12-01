@@ -5,7 +5,8 @@
 //  The values one profile's multi-profile menu bar icon draws. Normally a
 //  session bar plus a weekly bar; a spend-limited profile draws one monthly
 //  spend bar instead, and a plan with no 5-hour limit (Max 20x / Ultra)
-//  draws one weekly bar.
+//  draws one weekly bar. The Show Session and Show Week settings pick
+//  which of the session and weekly bars a profile draws.
 //
 
 import Foundation
@@ -26,7 +27,23 @@ struct MultiProfileBarValues: Equatable {
         isSpend ? "\(profileName.prefix(2))$" : profileName
     }
 
-    static func make(for usage: ClaudeUsage, showWeek: Bool, now: Date) -> MultiProfileBarValues {
+    /// - Parameters:
+    ///   - showSession: Draw the session value. Off means weekly only.
+    ///   - showWeek: Draw the weekly value next to the session value.
+    ///
+    /// Every profile always draws at least one value:
+    /// - A spend-limited profile draws its spend bar whatever the toggles say.
+    /// - A plan with no session limit draws its weekly bar whatever the
+    ///   toggles say, since an always-empty session bar says nothing.
+    /// - With session hidden, the weekly bar is drawn alone. If the response
+    ///   had no weekly limit at all, the session bar is drawn instead.
+    /// - Both toggles off (the settings UI prevents it) draws the session bar.
+    static func make(
+        for usage: ClaudeUsage,
+        showSession: Bool = true,
+        showWeek: Bool,
+        now: Date
+    ) -> MultiProfileBarValues {
         if usage.isSpendLimited {
             return MultiProfileBarValues(
                 // Spend can exceed the cap; the bar draws full at most.
@@ -44,9 +61,9 @@ struct MultiProfileBarValues: Equatable {
             showRemaining: false
         )
 
-        // No session limit: the weekly bar is the only bar, whatever
-        // `showWeek` says, since an always-empty session bar says nothing.
-        if usage.planHasNoSessionLimit {
+        let weeklyOnly = usage.planHasNoSessionLimit
+            || (!showSession && showWeek && usage.hasWeeklyWindow)
+        if weeklyOnly {
             return MultiProfileBarValues(
                 primaryUsed: usage.weeklyPercentage,
                 primaryElapsed: weekElapsed,
@@ -61,11 +78,14 @@ struct MultiProfileBarValues: Equatable {
             duration: Constants.sessionWindow,
             showRemaining: false
         )
+        // Reaching here with session hidden means there is no weekly value to
+        // fall back on, so the session bar is drawn alone.
+        let withWeek = showSession && showWeek
         return MultiProfileBarValues(
             primaryUsed: usage.effectiveSessionPercentage,
             primaryElapsed: sessionElapsed,
-            secondaryUsed: showWeek ? usage.weeklyPercentage : nil,
-            secondaryElapsed: showWeek ? weekElapsed : nil,
+            secondaryUsed: withWeek ? usage.weeklyPercentage : nil,
+            secondaryElapsed: withWeek ? weekElapsed : nil,
             isSpend: false
         )
     }

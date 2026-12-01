@@ -544,6 +544,8 @@
 "multiprofile.style_bars" = "Смуги";
 "multiprofile.style_dots" = "Крапки";
 "multiprofile.style_percent" = "Відсоток";
+"multiprofile.show_session" = "Показувати використання сесії";
+"multiprofile.show_session_description" = "Відображати використання 5-годинної сесії. Вимкніть, щоб показувати лише тижневе використання";
 "multiprofile.show_week" = "Показувати тижневе використання";
 "multiprofile.show_week_description" = "Відображати тижневе використання на додачу до сесії";
 "multiprofile.show_label" = "Показувати мітку профілю";

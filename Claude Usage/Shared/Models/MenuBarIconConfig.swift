@@ -285,6 +285,7 @@ enum MultiProfileIconStyle: String, Codable, CaseIterable {
 /// Configuration for multi-profile display mode
 struct MultiProfileDisplayConfig: Codable, Equatable {
     var iconStyle: MultiProfileIconStyle
+    var showSession: Bool     // If false, only show week (the UI keeps one of these two on)
     var showWeek: Bool        // If false, only show session
     var showProfileLabel: Bool // Show profile name below icon
     var useSystemColor: Bool  // If true, use system accent color instead of status colors
@@ -296,6 +297,7 @@ struct MultiProfileDisplayConfig: Codable, Equatable {
 
     init(
         iconStyle: MultiProfileIconStyle = .concentric,
+        showSession: Bool = true,
         showWeek: Bool = true,
         showProfileLabel: Bool = true,
         useSystemColor: Bool = false,
@@ -306,6 +308,7 @@ struct MultiProfileDisplayConfig: Codable, Equatable {
         showActiveProfileIndicator: Bool = false
     ) {
         self.iconStyle = iconStyle
+        self.showSession = showSession
         self.showWeek = showWeek
         self.showProfileLabel = showProfileLabel
         self.useSystemColor = useSystemColor
@@ -320,6 +323,7 @@ struct MultiProfileDisplayConfig: Codable, Equatable {
 
     enum CodingKeys: String, CodingKey {
         case iconStyle
+        case showSession
         case showWeek
         case showProfileLabel
         case useSystemColor
@@ -336,6 +340,9 @@ struct MultiProfileDisplayConfig: Codable, Equatable {
         iconStyle = try container.decode(MultiProfileIconStyle.self, forKey: .iconStyle)
         showWeek = try container.decode(Bool.self, forKey: .showWeek)
         showProfileLabel = try container.decode(Bool.self, forKey: .showProfileLabel)
+        // Added for upstream #373. Never load a config that hides both values.
+        let decodedShowSession = try container.decodeIfPresent(Bool.self, forKey: .showSession) ?? true
+        showSession = decodedShowSession || !showWeek
         // New properties - provide default values if missing (backwards compatibility)
         useSystemColor = try container.decodeIfPresent(Bool.self, forKey: .useSystemColor) ?? false
         showTimeMarker = try container.decodeIfPresent(Bool.self, forKey: .showTimeMarker) ?? true
