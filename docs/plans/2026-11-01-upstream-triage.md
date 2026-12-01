@@ -19,7 +19,7 @@ Work order:
 3. Auto-start: fix #334 first, then the new controls. Write a short design doc before coding, since PR #349 overlaps.
 4. The rest of phase 2, then phase 3.
 
-## Status (updated 2026-11-20)
+## Status (updated 2026-11-30)
 
 Done and merged into this fork's `main` (fork PRs #1 to #7, #9, and #10):
 
@@ -40,7 +40,7 @@ Upstream is active again and released v3.4.0 on 2026-11-13. Its Homebrew cask, l
 2. Statusline, protection only (Devon does not use the app's statusline; Devon's own lives at `~/.claude/statusline-command.sh`): #321 and #191, plus guards so the app never replaces or unhooks a statusline of the user's own. #322 (stale fallback) and the `five_hour: null` throw in the fetch script are skipped.
 3. Merged as fork PR #21: menu bar recolor (PR #315), single instance plus a warning when the upstream app is running (PR #344), used/remaining labels (#269), "no limits reported" (#312), Codex Pro (#342), lone Codex profile (#335).
 4. Merged as fork PR #23: notch HUD fixes (PR #343, PR #284), 8 commits cherry-picked unchanged. Existing http `SessionStart` hooks now report as legacy and offer a reinstall.
-5. Next: weekend pace (PR #327), Fable weekly metric (#318), prompt-cache statusline segment (PR #332). Upstream #367 (working hours for pace) overlaps weekend pace.
+5. Next: weekend pace (PR #327) with PR #370, Fable weekly metric (#318), prompt-cache statusline segment (PR #332). Upstream #367 (working hours for pace) overlaps weekend pace.
 
 Upstream after v3.4.0 (reviewed 2026-11-20; no new commits on `main` or `next-release`):
 
@@ -48,6 +48,15 @@ Upstream after v3.4.0 (reviewed 2026-11-20; no new commits on `main` or `next-re
 - #366 (VM_ALLOCATE memory growth, about 900 MB after 6 days): not seen in the fork. After 14 hours the `/Applications` copy had an 85 MB footprint and no growing VM_ALLOCATE regions. Check again after several days of uptime.
 - PR #365 (multi-team tracking, +13,351 lines, mostly `.lean/` agent files, never built in Xcode): skipped.
 - #362 (two accounts show the same usage) and #367 have no PRs.
+
+Upstream review 2026-11-30 (still no new commits after v3.4.0):
+
+- PR #371 (#366, a Keychain read-back of every profile secret on every refresh): ported unchanged. The `/Applications` copy showed no `VM_ALLOCATE` growth after 12.5 hours, but the PR also drops one Keychain read per secret per refresh on the main actor.
+- #374 (menu bar icons blurry when a 1x display is the main screen, no PR): fixed in the fork by drawing icons with `NSImage(size:flipped:drawingHandler:)`.
+- #373 (multi-profile: hide the session value, no PR): the fork adds a Show Session toggle.
+- PR #370 (pace markers on the Fable and Sonnet weekly bars): needs weekend pace, so it moves into batch 5.
+- PR #372 (monthly spend limit from `/usage`): the fork already does this (#10). #375 (Enterprise spend shows $0.00) is in upstream's `/usage/spend` call, which the fork does not make.
+- Skipped: PR #368 (SuperGrok), PR #378 (Google Antigravity), PR #369 (Russian), #376 (reasoning effort in the app's statusline).
 
 Later: Keep Awake, desktop widgets, Persian. Skipped: sponsor placement, macOS 13 target, upstream's monthly spend design (#287, #325).
 
