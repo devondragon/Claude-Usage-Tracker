@@ -413,53 +413,13 @@ final class MenuBarIconRenderer {
         let totalHeight: CGFloat = 28  // Taller to fit bar on top, text below
         let barHeight: CGFloat = 10  // Match original
 
-        let image = NSImage(size: NSSize(width: totalWidth, height: totalHeight))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
         let outlineColor: NSColor = foregroundColor
         let textColor: NSColor = foregroundColor
         let fillColor: NSColor = getColorForMode(colorMode, statusLevel: metricData.statusLevel, singleColorHex: singleColorHex, isDarkMode: isDarkMode)
-
-        let xOffset: CGFloat = 0
-
-        // Battery bar at TOP (like original)
-        let barY = totalHeight - barHeight - 4
-        let barWidth = batteryWidth - 2
-        let padding: CGFloat = 2.0
-
-        // Outer container
-        let containerPath = theme.menuBarBarPath(
-            NSRect(x: xOffset + 1, y: barY, width: barWidth, height: barHeight),
-            radius: 2.5
-        )
-        outlineColor.withAlphaComponent(0.5).setStroke()
-        containerPath.lineWidth = 1.2
-        containerPath.stroke()
-
-        // Fill level
-        let fillWidth = (barWidth - padding * 2) * percentage
-        if fillWidth > 1 {
-            let innerTrack = NSRect(
-                x: xOffset + 1 + padding,
-                y: barY + padding,
-                width: barWidth - padding * 2,
-                height: barHeight - padding * 2
-            )
-            theme.drawMenuBarFill(track: innerTrack, width: fillWidth, radius: 1.5, color: fillColor, isDarkMode: isDarkMode)
-        }
-
-        // Time-elapsed tick mark on the battery bar
-        if let fraction = timeMarkerFraction {
-            let tickX = round(xOffset + 1 + padding + (barWidth - padding * 2) * fraction)
-            let tickPath = NSBezierPath()
-            tickPath.move(to: NSPoint(x: tickX, y: barY))
-            tickPath.line(to: NSPoint(x: tickX, y: barY + barHeight))
-            drawPaceMarkerTick(tickPath, paceStatus: paceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
-        }
 
         // Label BELOW the battery (replaces percentage text)
         let textAttributes: [NSAttributedString.Key: Any] = [
@@ -485,12 +445,49 @@ final class MenuBarIconRenderer {
             text = "\(Int(metricData.percentage))%" as NSString
         }
 
-        let textSize = text.size(withAttributes: textAttributes)
-        let textX = xOffset + (batteryWidth - textSize.width) / 2
-        let textY: CGFloat = 2
-        text.draw(at: NSPoint(x: textX, y: textY), withAttributes: textAttributes)
+        return Self.makeImage(size: NSSize(width: totalWidth, height: totalHeight)) {
+            let xOffset: CGFloat = 0
 
-        return image
+            // Battery bar at TOP (like original)
+            let barY = totalHeight - barHeight - 4
+            let barWidth = batteryWidth - 2
+            let padding: CGFloat = 2.0
+
+            // Outer container
+            let containerPath = theme.menuBarBarPath(
+                NSRect(x: xOffset + 1, y: barY, width: barWidth, height: barHeight),
+                radius: 2.5
+            )
+            outlineColor.withAlphaComponent(0.5).setStroke()
+            containerPath.lineWidth = 1.2
+            containerPath.stroke()
+
+            // Fill level
+            let fillWidth = (barWidth - padding * 2) * percentage
+            if fillWidth > 1 {
+                let innerTrack = NSRect(
+                    x: xOffset + 1 + padding,
+                    y: barY + padding,
+                    width: barWidth - padding * 2,
+                    height: barHeight - padding * 2
+                )
+                theme.drawMenuBarFill(track: innerTrack, width: fillWidth, radius: 1.5, color: fillColor, isDarkMode: isDarkMode)
+            }
+
+            // Time-elapsed tick mark on the battery bar
+            if let fraction = timeMarkerFraction {
+                let tickX = round(xOffset + 1 + padding + (barWidth - padding * 2) * fraction)
+                let tickPath = NSBezierPath()
+                tickPath.move(to: NSPoint(x: tickX, y: barY))
+                tickPath.line(to: NSPoint(x: tickX, y: barY + barHeight))
+                Self.drawPaceMarkerTick(tickPath, paceStatus: paceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+            }
+
+            let textSize = text.size(withAttributes: textAttributes)
+            let textX = xOffset + (batteryWidth - textSize.width) / 2
+            let textY: CGFloat = 2
+            text.draw(at: NSPoint(x: textX, y: textY), withAttributes: textAttributes)
+        }
     }
 
     private func createProgressBarStyle(
@@ -514,10 +511,7 @@ final class MenuBarIconRenderer {
         let totalWidth = labelWidth + spacing + barWidth + 2
         let height: CGFloat = 18
 
-        let image = NSImage(size: NSSize(width: totalWidth, height: height))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
@@ -525,66 +519,70 @@ final class MenuBarIconRenderer {
         let fillColor: NSColor = getColorForMode(colorMode, statusLevel: metricData.statusLevel, singleColorHex: singleColorHex, isDarkMode: isDarkMode)
         let backgroundColor: NSColor = foregroundColor.withAlphaComponent(0.2)
 
-        var xOffset: CGFloat = 1
+        // Read the clock now: the drawing handler can run again later.
+        let timeString: NSString? = showNextSessionTime && metricType == .session
+            ? metricData.sessionResetTime.map { $0.timeRemainingHoursString() as NSString }
+            : nil
 
-        // Draw label before bar (just "S" or "W")
-        if showIconName {
-            let labelAttributes: [NSAttributedString.Key: Any] = [
-                .font: theme.menuBarFont(size: 10, weight: .semibold),
-                .foregroundColor: textColor.withAlphaComponent(0.9)
-            ]
-            let label = labels.short as NSString
-            let labelSize = label.size(withAttributes: labelAttributes)
-            label.draw(
-                at: NSPoint(x: xOffset, y: (height - labelSize.height) / 2),
-                withAttributes: labelAttributes
-            )
-            xOffset += labelWidth + spacing
-        }
+        return Self.makeImage(size: NSSize(width: totalWidth, height: height)) {
+            var xOffset: CGFloat = 1
 
-        // Progress bar
-        let barHeight: CGFloat = 9  // Slightly taller
-        let barY = (height - barHeight) / 2
-
-        // Background
-        let trackRect = NSRect(x: xOffset, y: barY, width: barWidth, height: barHeight)
-        theme.drawMenuBarTrack(trackRect, radius: 4, color: backgroundColor)
-
-        // Fill
-        let fillWidth = barWidth * CGFloat(metricData.percentage / 100.0)
-        if fillWidth > 1 {
-            theme.drawMenuBarFill(track: trackRect, width: fillWidth, radius: 4, color: fillColor, isDarkMode: isDarkMode)
-
-            // Time-elapsed tick mark on the progress bar
-            if let fraction = timeMarkerFraction {
-                let tickX = round(xOffset + barWidth * fraction)
-                let tickPath = NSBezierPath()
-                tickPath.move(to: NSPoint(x: tickX, y: barY))
-                tickPath.line(to: NSPoint(x: tickX, y: barY + barHeight))
-                drawPaceMarkerTick(tickPath, paceStatus: paceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
+            // Draw label before bar (just "S" or "W")
+            if showIconName {
+                let labelAttributes: [NSAttributedString.Key: Any] = [
+                    .font: theme.menuBarFont(size: 10, weight: .semibold),
+                    .foregroundColor: textColor.withAlphaComponent(0.9)
+                ]
+                let label = labels.short as NSString
+                let labelSize = label.size(withAttributes: labelAttributes)
+                label.draw(
+                    at: NSPoint(x: xOffset, y: (height - labelSize.height) / 2),
+                    withAttributes: labelAttributes
+                )
+                xOffset += labelWidth + spacing
             }
 
-            // Draw session reset time inside the fill area if enabled and this is a session metric
-            if showNextSessionTime && metricType == .session, let resetTime = metricData.sessionResetTime {
-                let timeString = resetTime.timeRemainingHoursString() as NSString
-                let timeFont = theme.menuBarFont(size: 5.5, weight: .medium)
-                let timeAttributes: [NSAttributedString.Key: Any] = [
-                    .font: timeFont,
-                    .foregroundColor: NSColor.white
-                ]
+            // Progress bar
+            let barHeight: CGFloat = 9  // Slightly taller
+            let barY = (height - barHeight) / 2
 
-                let timeSize = timeString.size(withAttributes: timeAttributes)
-                // Only draw if there's enough space in the fill area
-                if fillWidth > timeSize.width + 2 {
-                    // Right-align the text in the fill area
-                    let timeX = xOffset + fillWidth - timeSize.width - 4
-                    let timeY = barY + (barHeight - timeSize.height) / 2
-                    timeString.draw(at: NSPoint(x: timeX, y: timeY), withAttributes: timeAttributes)
+            // Background
+            let trackRect = NSRect(x: xOffset, y: barY, width: barWidth, height: barHeight)
+            theme.drawMenuBarTrack(trackRect, radius: 4, color: backgroundColor)
+
+            // Fill
+            let fillWidth = barWidth * CGFloat(metricData.percentage / 100.0)
+            if fillWidth > 1 {
+                theme.drawMenuBarFill(track: trackRect, width: fillWidth, radius: 4, color: fillColor, isDarkMode: isDarkMode)
+
+                // Time-elapsed tick mark on the progress bar
+                if let fraction = timeMarkerFraction {
+                    let tickX = round(xOffset + barWidth * fraction)
+                    let tickPath = NSBezierPath()
+                    tickPath.move(to: NSPoint(x: tickX, y: barY))
+                    tickPath.line(to: NSPoint(x: tickX, y: barY + barHeight))
+                    Self.drawPaceMarkerTick(tickPath, paceStatus: paceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+                }
+
+                // Draw session reset time inside the fill area if enabled and this is a session metric
+                if let timeString {
+                    let timeFont = theme.menuBarFont(size: 5.5, weight: .medium)
+                    let timeAttributes: [NSAttributedString.Key: Any] = [
+                        .font: timeFont,
+                        .foregroundColor: NSColor.white
+                    ]
+
+                    let timeSize = timeString.size(withAttributes: timeAttributes)
+                    // Only draw if there's enough space in the fill area
+                    if fillWidth > timeSize.width + 2 {
+                        // Right-align the text in the fill area
+                        let timeX = xOffset + fillWidth - timeSize.width - 4
+                        let timeY = barY + (barHeight - timeSize.height) / 2
+                        timeString.draw(at: NSPoint(x: timeX, y: timeY), withAttributes: timeAttributes)
+                    }
                 }
             }
         }
-
-        return image
     }
 
     private func createPercentageOnlyStyle(
@@ -598,10 +596,11 @@ final class MenuBarIconRenderer {
         paceStatus: PaceStatus? = nil,
         showPaceMarker: Bool = false
     ) -> NSImage {
+        let theme = self.theme
         let font = theme.menuBarDigitFont(size: 12, weight: .semibold)  // Larger font
         let fillColor: NSColor = getColorForMode(colorMode, statusLevel: metricData.statusLevel, singleColorHex: singleColorHex, isDarkMode: isDarkMode)
 
-        var fullText = ""
+        let fullText: String
 
         if showIconName {
             fullText = "\(labels.prefix) \(metricData.displayText)"
@@ -617,27 +616,23 @@ final class MenuBarIconRenderer {
         let textSize = fullText.size(withAttributes: attributes)
         let hasPaceDot = showPaceMarker && paceStatus != nil
         let paceDotExtra: CGFloat = hasPaceDot ? 8 : 0  // dot(4) + gaps(2+2)
-        let image = NSImage(size: NSSize(width: textSize.width + 2 + paceDotExtra, height: 18))
 
-        image.lockFocus()
-        defer { image.unlockFocus() }
+        return Self.makeImage(size: NSSize(width: textSize.width + 2 + paceDotExtra, height: 18)) {
+            let textY = (18 - textSize.height) / 2
+            theme.withMenuBarGlow(fillColor, isDarkMode: isDarkMode, radius: 2) {
+                fullText.draw(at: NSPoint(x: 2, y: textY), withAttributes: attributes)
+            }
 
-        let textY = (18 - textSize.height) / 2
-        theme.withMenuBarGlow(fillColor, isDarkMode: isDarkMode, radius: 2) {
-            fullText.draw(at: NSPoint(x: 2, y: textY), withAttributes: attributes)
+            // Pace dot after text
+            if showPaceMarker, let pace = paceStatus {
+                let dotSize: CGFloat = 4.0
+                let dotX = 2 + textSize.width + 2
+                let dotY = (18 - dotSize) / 2
+                let dotPath = NSBezierPath(ovalIn: NSRect(x: dotX, y: dotY, width: dotSize, height: dotSize))
+                pace.color.setFill()
+                dotPath.fill()
+            }
         }
-
-        // Pace dot after text
-        if showPaceMarker, let pace = paceStatus {
-            let dotSize: CGFloat = 4.0
-            let dotX = 2 + textSize.width + 2
-            let dotY = (18 - dotSize) / 2
-            let dotPath = NSBezierPath(ovalIn: NSRect(x: dotX, y: dotY, width: dotSize, height: dotSize))
-            pace.color.setFill()
-            dotPath.fill()
-        }
-
-        return image
     }
 
     private func createIconWithBarStyle(
@@ -657,87 +652,84 @@ final class MenuBarIconRenderer {
         let size: CGFloat = showIconName ? 22 : 18
         let totalWidth = circleSize + 1
 
-        let image = NSImage(size: NSSize(width: totalWidth, height: size))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
         let textColor: NSColor = foregroundColor
         let fillColor: NSColor = getColorForMode(colorMode, statusLevel: metricData.statusLevel, singleColorHex: singleColorHex, isDarkMode: isDarkMode)
 
-        let xOffset: CGFloat = 1
+        return Self.makeImage(size: NSSize(width: totalWidth, height: size)) {
+            let xOffset: CGFloat = 1
 
-        // Progress arc
-        let percentage = metricData.percentage / 100.0
-        let centerX = xOffset + circleSize / 2
-        let center = NSPoint(x: centerX, y: size / 2)
-        let radius = (circleSize - 4.0) / 2
-        let startAngle: CGFloat = 90
-        let endAngle = startAngle - (360 * CGFloat(percentage))
+            // Progress arc
+            let percentage = metricData.percentage / 100.0
+            let centerX = xOffset + circleSize / 2
+            let center = NSPoint(x: centerX, y: size / 2)
+            let radius = (circleSize - 4.0) / 2
+            let startAngle: CGFloat = 90
+            let endAngle = startAngle - (360 * CGFloat(percentage))
 
-        // Background ring
-        let bgArcPath = NSBezierPath()
-        bgArcPath.appendArc(
-            withCenter: center,
-            radius: radius,
-            startAngle: 0,
-            endAngle: 360,
-            clockwise: false
-        )
-        textColor.withAlphaComponent(0.15).setStroke()
-        bgArcPath.lineWidth = 3.0
-        bgArcPath.lineCapStyle = .round
-        bgArcPath.stroke()
-
-        // Progress ring (clockwise from 12 o'clock)
-        if percentage > 0 {
-            let arcPath = NSBezierPath()
-            arcPath.appendArc(
+            // Background ring
+            let bgArcPath = NSBezierPath()
+            bgArcPath.appendArc(
                 withCenter: center,
                 radius: radius,
-                startAngle: startAngle,
-                endAngle: endAngle,
-                clockwise: true
+                startAngle: 0,
+                endAngle: 360,
+                clockwise: false
             )
-            fillColor.setStroke()
-            arcPath.lineWidth = 3.0
-            theme.styleMenuBarRing(arcPath)
-            theme.withMenuBarGlow(fillColor, isDarkMode: isDarkMode) { arcPath.stroke() }
-        }
+            textColor.withAlphaComponent(0.15).setStroke()
+            bgArcPath.lineWidth = 3.0
+            bgArcPath.lineCapStyle = .round
+            bgArcPath.stroke()
 
-        // Time-elapsed tick mark on the ring (clockwise from 12 o'clock)
-        if let fraction = timeMarkerFraction {
-            let tickAngle = (90 - 360 * fraction) * .pi / 180
-            let innerR = radius - 2.0
-            let outerR = radius + 2.0
-            let tickPath = NSBezierPath()
-            tickPath.move(to: NSPoint(
-                x: center.x + innerR * cos(tickAngle),
-                y: center.y + innerR * sin(tickAngle)
-            ))
-            tickPath.line(to: NSPoint(
-                x: center.x + outerR * cos(tickAngle),
-                y: center.y + outerR * sin(tickAngle)
-            ))
-            drawPaceMarkerTick(tickPath, paceStatus: paceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
-        }
+            // Progress ring (clockwise from 12 o'clock)
+            if percentage > 0 {
+                let arcPath = NSBezierPath()
+                arcPath.appendArc(
+                    withCenter: center,
+                    radius: radius,
+                    startAngle: startAngle,
+                    endAngle: endAngle,
+                    clockwise: true
+                )
+                fillColor.setStroke()
+                arcPath.lineWidth = 3.0
+                theme.styleMenuBarRing(arcPath)
+                theme.withMenuBarGlow(fillColor, isDarkMode: isDarkMode) { arcPath.stroke() }
+            }
 
-        // Draw S/W in the CENTER of the circle
-        if showIconName {
-            let labelAttributes: [NSAttributedString.Key: Any] = [
-                .font: theme.menuBarFont(size: 9, weight: .bold),
-                .foregroundColor: textColor
-            ]
-            let label = labels.short as NSString
-            let labelSize = label.size(withAttributes: labelAttributes)
-            let labelX = center.x - labelSize.width / 2
-            let labelY = center.y - labelSize.height / 2
-            label.draw(at: NSPoint(x: labelX, y: labelY), withAttributes: labelAttributes)
-        }
+            // Time-elapsed tick mark on the ring (clockwise from 12 o'clock)
+            if let fraction = timeMarkerFraction {
+                let tickAngle = (90 - 360 * fraction) * .pi / 180
+                let innerR = radius - 2.0
+                let outerR = radius + 2.0
+                let tickPath = NSBezierPath()
+                tickPath.move(to: NSPoint(
+                    x: center.x + innerR * cos(tickAngle),
+                    y: center.y + innerR * sin(tickAngle)
+                ))
+                tickPath.line(to: NSPoint(
+                    x: center.x + outerR * cos(tickAngle),
+                    y: center.y + outerR * sin(tickAngle)
+                ))
+                Self.drawPaceMarkerTick(tickPath, paceStatus: paceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+            }
 
-        return image
+            // Draw S/W in the CENTER of the circle
+            if showIconName {
+                let labelAttributes: [NSAttributedString.Key: Any] = [
+                    .font: theme.menuBarFont(size: 9, weight: .bold),
+                    .foregroundColor: textColor
+                ]
+                let label = labels.short as NSString
+                let labelSize = label.size(withAttributes: labelAttributes)
+                let labelX = center.x - labelSize.width / 2
+                let labelY = center.y - labelSize.height / 2
+                label.draw(at: NSPoint(x: labelX, y: labelY), withAttributes: labelAttributes)
+            }
+        }
     }
 
     private func createCompactStyle(
@@ -759,51 +751,48 @@ final class MenuBarIconRenderer {
         let totalWidth = prefixWidth + spacing + dotSize + paceDotExtra + 1
         let height: CGFloat = 18
 
-        let image = NSImage(size: NSSize(width: totalWidth, height: height))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
         let textColor: NSColor = foregroundColor
         let fillColor: NSColor = getColorForMode(colorMode, statusLevel: metricData.statusLevel, singleColorHex: singleColorHex, isDarkMode: isDarkMode)
 
-        var xOffset: CGFloat = 1
+        return Self.makeImage(size: NSSize(width: totalWidth, height: height)) {
+            var xOffset: CGFloat = 1
 
-        // Draw prefix if enabled
-        if showIconName {
-            let prefixAttributes: [NSAttributedString.Key: Any] = [
-                .font: theme.menuBarFont(size: 9, weight: .medium),
-                .foregroundColor: textColor.withAlphaComponent(0.85)
-            ]
-            let prefixText = labels.prefix as NSString
-            let prefixSize = prefixText.size(withAttributes: prefixAttributes)
-            prefixText.draw(
-                at: NSPoint(x: xOffset, y: (height - prefixSize.height) / 2),
-                withAttributes: prefixAttributes
-            )
-            xOffset += prefixWidth + spacing
+            // Draw prefix if enabled
+            if showIconName {
+                let prefixAttributes: [NSAttributedString.Key: Any] = [
+                    .font: theme.menuBarFont(size: 9, weight: .medium),
+                    .foregroundColor: textColor.withAlphaComponent(0.85)
+                ]
+                let prefixText = labels.prefix as NSString
+                let prefixSize = prefixText.size(withAttributes: prefixAttributes)
+                prefixText.draw(
+                    at: NSPoint(x: xOffset, y: (height - prefixSize.height) / 2),
+                    withAttributes: prefixAttributes
+                )
+                xOffset += prefixWidth + spacing
+            }
+
+            // Draw dot
+            let dotY = (height - dotSize) / 2
+            let dotRect = NSRect(x: xOffset, y: dotY, width: dotSize, height: dotSize)
+            let dotPath = theme.menuBarDotPath(dotRect)
+            fillColor.setFill()
+            theme.withMenuBarGlow(fillColor, isDarkMode: isDarkMode) { dotPath.fill() }
+
+            // Pace dot next to main dot
+            if showPaceMarker, let pace = paceStatus {
+                let paceDotSize: CGFloat = 4.0
+                let paceDotX = xOffset + dotSize + 2
+                let paceDotY = (height - paceDotSize) / 2
+                let paceDotPath = NSBezierPath(ovalIn: NSRect(x: paceDotX, y: paceDotY, width: paceDotSize, height: paceDotSize))
+                pace.color.setFill()
+                paceDotPath.fill()
+            }
         }
-
-        // Draw dot
-        let dotY = (height - dotSize) / 2
-        let dotRect = NSRect(x: xOffset, y: dotY, width: dotSize, height: dotSize)
-        let dotPath = theme.menuBarDotPath(dotRect)
-        fillColor.setFill()
-        theme.withMenuBarGlow(fillColor, isDarkMode: isDarkMode) { dotPath.fill() }
-
-        // Pace dot next to main dot
-        if showPaceMarker, let pace = paceStatus {
-            let paceDotSize: CGFloat = 4.0
-            let paceDotX = xOffset + dotSize + 2
-            let paceDotY = (height - paceDotSize) / 2
-            let paceDotPath = NSBezierPath(ovalIn: NSRect(x: paceDotX, y: paceDotY, width: paceDotSize, height: paceDotSize))
-            pace.color.setFill()
-            paceDotPath.fill()
-        }
-
-        return image
     }
 
     // MARK: - API Text Style (Always Text-Based)
@@ -820,7 +809,7 @@ final class MenuBarIconRenderer {
         // Use isDarkMode to determine correct foreground color for menu bar
         let textColor: NSColor = menuBarForegroundColor(isDarkMode: isDarkMode)
 
-        var fullText = ""
+        let fullText: String
 
         if showIconName {
             fullText = "API: \(metricData.displayText)"
@@ -834,15 +823,11 @@ final class MenuBarIconRenderer {
         ]
 
         let textSize = fullText.size(withAttributes: attributes)
-        let image = NSImage(size: NSSize(width: textSize.width + 4, height: 18))
 
-        image.lockFocus()
-        defer { image.unlockFocus() }
-
-        let textY = (18 - textSize.height) / 2
-        fullText.draw(at: NSPoint(x: 2, y: textY), withAttributes: attributes)
-
-        return image
+        return Self.makeImage(size: NSSize(width: textSize.width + 4, height: 18)) {
+            let textY = (18 - textSize.height) / 2
+            fullText.draw(at: NSPoint(x: 2, y: textY), withAttributes: attributes)
+        }
     }
 
     // MARK: - Multi-Profile Concentric Icon
@@ -874,12 +859,8 @@ final class MenuBarIconRenderer {
         showPaceMarker: Bool = false
     ) -> NSImage {
         let size: CGFloat = 24
-        let image = NSImage(size: NSSize(width: size, height: size))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
-
         let center = NSPoint(x: size / 2, y: size / 2)
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
@@ -888,109 +869,109 @@ final class MenuBarIconRenderer {
         let weekColor: NSColor = getColor(for: weekStatus, monochromeMode: monochromeMode, useSystemColor: useSystemColor, isDarkMode: isDarkMode)
         let backgroundColor: NSColor = foregroundColor.withAlphaComponent(0.15)
 
-        // Outer ring (Session) - larger radius, thicker stroke - Session is primary/more important
-        let outerRadius: CGFloat = (size - 4) / 2  // 10pt radius
-        let outerStrokeWidth: CGFloat = 3.0
+        return Self.makeImage(size: NSSize(width: size, height: size)) {
+            // Outer ring (Session) - larger radius, thicker stroke - Session is primary/more important
+            let outerRadius: CGFloat = (size - 4) / 2  // 10pt radius
+            let outerStrokeWidth: CGFloat = 3.0
 
-        // Background ring for outer
-        let outerBgPath = NSBezierPath()
-        outerBgPath.appendArc(
-            withCenter: center,
-            radius: outerRadius,
-            startAngle: 0,
-            endAngle: 360,
-            clockwise: false
-        )
-        backgroundColor.setStroke()
-        outerBgPath.lineWidth = outerStrokeWidth
-        outerBgPath.stroke()
-
-        // Session progress ring (outer - primary metric, clockwise from 12 o'clock)
-        if sessionPercentage > 0 {
-            let sessionEndAngle = 90 - (360 * CGFloat(sessionPercentage / 100.0))
-            let outerProgressPath = NSBezierPath()
-            outerProgressPath.appendArc(
+            // Background ring for outer
+            let outerBgPath = NSBezierPath()
+            outerBgPath.appendArc(
                 withCenter: center,
                 radius: outerRadius,
-                startAngle: 90,
-                endAngle: sessionEndAngle,
-                clockwise: true
+                startAngle: 0,
+                endAngle: 360,
+                clockwise: false
             )
-            sessionColor.setStroke()
-            outerProgressPath.lineWidth = outerStrokeWidth
-            theme.styleMenuBarRing(outerProgressPath)
-            theme.withMenuBarGlow(sessionColor, isDarkMode: isDarkMode) { outerProgressPath.stroke() }
-        }
+            backgroundColor.setStroke()
+            outerBgPath.lineWidth = outerStrokeWidth
+            outerBgPath.stroke()
 
-        // Session time marker on outer ring
-        if let fraction = sessionTimeMarker {
-            let tickAngle = (90 - 360 * fraction) * .pi / 180
-            let innerR = outerRadius - 2.0
-            let outerR = outerRadius + 2.0
-            let tickPath = NSBezierPath()
-            tickPath.move(to: NSPoint(x: center.x + innerR * cos(tickAngle), y: center.y + innerR * sin(tickAngle)))
-            tickPath.line(to: NSPoint(x: center.x + outerR * cos(tickAngle), y: center.y + outerR * sin(tickAngle)))
-            drawPaceMarkerTick(tickPath, paceStatus: sessionPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
-        }
+            // Session progress ring (outer - primary metric, clockwise from 12 o'clock)
+            if sessionPercentage > 0 {
+                let sessionEndAngle = 90 - (360 * CGFloat(sessionPercentage / 100.0))
+                let outerProgressPath = NSBezierPath()
+                outerProgressPath.appendArc(
+                    withCenter: center,
+                    radius: outerRadius,
+                    startAngle: 90,
+                    endAngle: sessionEndAngle,
+                    clockwise: true
+                )
+                sessionColor.setStroke()
+                outerProgressPath.lineWidth = outerStrokeWidth
+                theme.styleMenuBarRing(outerProgressPath)
+                theme.withMenuBarGlow(sessionColor, isDarkMode: isDarkMode) { outerProgressPath.stroke() }
+            }
 
-        // Inner ring (Week) - smaller radius, thinner stroke - Week is secondary
-        let innerRadius: CGFloat = outerRadius - 4.5  // 5.5pt radius
-        let innerStrokeWidth: CGFloat = 2.0
+            // Session time marker on outer ring
+            if let fraction = sessionTimeMarker {
+                let tickAngle = (90 - 360 * fraction) * .pi / 180
+                let innerR = outerRadius - 2.0
+                let outerR = outerRadius + 2.0
+                let tickPath = NSBezierPath()
+                tickPath.move(to: NSPoint(x: center.x + innerR * cos(tickAngle), y: center.y + innerR * sin(tickAngle)))
+                tickPath.line(to: NSPoint(x: center.x + outerR * cos(tickAngle), y: center.y + outerR * sin(tickAngle)))
+                Self.drawPaceMarkerTick(tickPath, paceStatus: sessionPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+            }
 
-        // Background ring for inner
-        let innerBgPath = NSBezierPath()
-        innerBgPath.appendArc(
-            withCenter: center,
-            radius: innerRadius,
-            startAngle: 0,
-            endAngle: 360,
-            clockwise: false
-        )
-        backgroundColor.setStroke()
-        innerBgPath.lineWidth = innerStrokeWidth
-        innerBgPath.stroke()
+            // Inner ring (Week) - smaller radius, thinner stroke - Week is secondary
+            let innerRadius: CGFloat = outerRadius - 4.5  // 5.5pt radius
+            let innerStrokeWidth: CGFloat = 2.0
 
-        // Week progress ring (inner - secondary metric, clockwise from 12 o'clock)
-        if weekPercentage > 0 {
-            let weekEndAngle = 90 - (360 * CGFloat(weekPercentage / 100.0))
-            let innerProgressPath = NSBezierPath()
-            innerProgressPath.appendArc(
+            // Background ring for inner
+            let innerBgPath = NSBezierPath()
+            innerBgPath.appendArc(
                 withCenter: center,
                 radius: innerRadius,
-                startAngle: 90,
-                endAngle: weekEndAngle,
-                clockwise: true
+                startAngle: 0,
+                endAngle: 360,
+                clockwise: false
             )
-            weekColor.setStroke()
-            innerProgressPath.lineWidth = innerStrokeWidth
-            theme.styleMenuBarRing(innerProgressPath)
-            theme.withMenuBarGlow(weekColor, isDarkMode: isDarkMode) { innerProgressPath.stroke() }
+            backgroundColor.setStroke()
+            innerBgPath.lineWidth = innerStrokeWidth
+            innerBgPath.stroke()
+
+            // Week progress ring (inner - secondary metric, clockwise from 12 o'clock)
+            if weekPercentage > 0 {
+                let weekEndAngle = 90 - (360 * CGFloat(weekPercentage / 100.0))
+                let innerProgressPath = NSBezierPath()
+                innerProgressPath.appendArc(
+                    withCenter: center,
+                    radius: innerRadius,
+                    startAngle: 90,
+                    endAngle: weekEndAngle,
+                    clockwise: true
+                )
+                weekColor.setStroke()
+                innerProgressPath.lineWidth = innerStrokeWidth
+                theme.styleMenuBarRing(innerProgressPath)
+                theme.withMenuBarGlow(weekColor, isDarkMode: isDarkMode) { innerProgressPath.stroke() }
+            }
+
+            // Week time marker on inner ring
+            if let fraction = weekTimeMarker {
+                let tickAngle = (90 - 360 * fraction) * .pi / 180
+                let innerR = innerRadius - 2.0
+                let outerR = innerRadius + 2.0
+                let tickPath = NSBezierPath()
+                tickPath.move(to: NSPoint(x: center.x + innerR * cos(tickAngle), y: center.y + innerR * sin(tickAngle)))
+                tickPath.line(to: NSPoint(x: center.x + outerR * cos(tickAngle), y: center.y + outerR * sin(tickAngle)))
+                Self.drawPaceMarkerTick(tickPath, paceStatus: weekPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+            }
+
+            // Profile initial in center
+            let initial = String(profileInitial.prefix(1)).uppercased()
+            let labelAttributes: [NSAttributedString.Key: Any] = [
+                .font: theme.menuBarFont(size: 8, weight: .bold),
+                .foregroundColor: textColor
+            ]
+            let labelString = initial as NSString
+            let labelSize = labelString.size(withAttributes: labelAttributes)
+            let labelX = center.x - labelSize.width / 2
+            let labelY = center.y - labelSize.height / 2
+            labelString.draw(at: NSPoint(x: labelX, y: labelY), withAttributes: labelAttributes)
         }
-
-        // Week time marker on inner ring
-        if let fraction = weekTimeMarker {
-            let tickAngle = (90 - 360 * fraction) * .pi / 180
-            let innerR = innerRadius - 2.0
-            let outerR = innerRadius + 2.0
-            let tickPath = NSBezierPath()
-            tickPath.move(to: NSPoint(x: center.x + innerR * cos(tickAngle), y: center.y + innerR * sin(tickAngle)))
-            tickPath.line(to: NSPoint(x: center.x + outerR * cos(tickAngle), y: center.y + outerR * sin(tickAngle)))
-            drawPaceMarkerTick(tickPath, paceStatus: weekPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
-        }
-
-        // Profile initial in center
-        let initial = String(profileInitial.prefix(1)).uppercased()
-        let labelAttributes: [NSAttributedString.Key: Any] = [
-            .font: theme.menuBarFont(size: 8, weight: .bold),
-            .foregroundColor: textColor
-        ]
-        let labelString = initial as NSString
-        let labelSize = labelString.size(withAttributes: labelAttributes)
-        let labelX = center.x - labelSize.width / 2
-        let labelY = center.y - labelSize.height / 2
-        labelString.draw(at: NSPoint(x: labelX, y: labelY), withAttributes: labelAttributes)
-
-        return image
     }
 
     /// Creates a concentric icon with profile label below for multi-profile mode
@@ -1016,13 +997,8 @@ final class MenuBarIconRenderer {
         let totalHeight = circleSize + spacing + labelHeight
         let labelWidth: CGFloat = max(circleSize, CGFloat(profileName.prefix(3).count) * 6 + 4)
         let totalWidth = max(circleSize, labelWidth)
-
-        let image = NSImage(size: NSSize(width: totalWidth, height: totalHeight))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
-
         let circleCenter = NSPoint(x: totalWidth / 2, y: totalHeight - circleSize / 2)
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
@@ -1031,109 +1007,109 @@ final class MenuBarIconRenderer {
         let weekColor: NSColor = getColor(for: weekStatus, monochromeMode: monochromeMode, useSystemColor: useSystemColor, isDarkMode: isDarkMode)
         let backgroundColor: NSColor = foregroundColor.withAlphaComponent(0.15)
 
-        // Outer ring (Session) - Session is primary/more important
-        let outerRadius: CGFloat = (circleSize - 4) / 2
-        let outerStrokeWidth: CGFloat = 2.5
+        return Self.makeImage(size: NSSize(width: totalWidth, height: totalHeight)) {
+            // Outer ring (Session) - Session is primary/more important
+            let outerRadius: CGFloat = (circleSize - 4) / 2
+            let outerStrokeWidth: CGFloat = 2.5
 
-        // Background ring for outer
-        let outerBgPath = NSBezierPath()
-        outerBgPath.appendArc(
-            withCenter: circleCenter,
-            radius: outerRadius,
-            startAngle: 0,
-            endAngle: 360,
-            clockwise: false
-        )
-        backgroundColor.setStroke()
-        outerBgPath.lineWidth = outerStrokeWidth
-        outerBgPath.stroke()
-
-        // Session progress ring (outer - primary metric, clockwise from 12 o'clock)
-        if sessionPercentage > 0 {
-            let sessionEndAngle = 90 - (360 * CGFloat(sessionPercentage / 100.0))
-            let outerProgressPath = NSBezierPath()
-            outerProgressPath.appendArc(
+            // Background ring for outer
+            let outerBgPath = NSBezierPath()
+            outerBgPath.appendArc(
                 withCenter: circleCenter,
                 radius: outerRadius,
-                startAngle: 90,
-                endAngle: sessionEndAngle,
-                clockwise: true
+                startAngle: 0,
+                endAngle: 360,
+                clockwise: false
             )
-            sessionColor.setStroke()
-            outerProgressPath.lineWidth = outerStrokeWidth
-            theme.styleMenuBarRing(outerProgressPath)
-            theme.withMenuBarGlow(sessionColor, isDarkMode: isDarkMode) { outerProgressPath.stroke() }
-        }
+            backgroundColor.setStroke()
+            outerBgPath.lineWidth = outerStrokeWidth
+            outerBgPath.stroke()
 
-        // Session time marker on outer ring
-        if let fraction = sessionTimeMarker {
-            let tickAngle = (90 - 360 * fraction) * .pi / 180
-            let innerR = outerRadius - 2.0
-            let outerR = outerRadius + 2.0
-            let tickPath = NSBezierPath()
-            tickPath.move(to: NSPoint(x: circleCenter.x + innerR * cos(tickAngle), y: circleCenter.y + innerR * sin(tickAngle)))
-            tickPath.line(to: NSPoint(x: circleCenter.x + outerR * cos(tickAngle), y: circleCenter.y + outerR * sin(tickAngle)))
-            drawPaceMarkerTick(tickPath, paceStatus: sessionPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
-        }
+            // Session progress ring (outer - primary metric, clockwise from 12 o'clock)
+            if sessionPercentage > 0 {
+                let sessionEndAngle = 90 - (360 * CGFloat(sessionPercentage / 100.0))
+                let outerProgressPath = NSBezierPath()
+                outerProgressPath.appendArc(
+                    withCenter: circleCenter,
+                    radius: outerRadius,
+                    startAngle: 90,
+                    endAngle: sessionEndAngle,
+                    clockwise: true
+                )
+                sessionColor.setStroke()
+                outerProgressPath.lineWidth = outerStrokeWidth
+                theme.styleMenuBarRing(outerProgressPath)
+                theme.withMenuBarGlow(sessionColor, isDarkMode: isDarkMode) { outerProgressPath.stroke() }
+            }
 
-        // Inner ring (Week) - Week is secondary
-        let innerRadius: CGFloat = outerRadius - 3.5
-        let innerStrokeWidth: CGFloat = 1.5
+            // Session time marker on outer ring
+            if let fraction = sessionTimeMarker {
+                let tickAngle = (90 - 360 * fraction) * .pi / 180
+                let innerR = outerRadius - 2.0
+                let outerR = outerRadius + 2.0
+                let tickPath = NSBezierPath()
+                tickPath.move(to: NSPoint(x: circleCenter.x + innerR * cos(tickAngle), y: circleCenter.y + innerR * sin(tickAngle)))
+                tickPath.line(to: NSPoint(x: circleCenter.x + outerR * cos(tickAngle), y: circleCenter.y + outerR * sin(tickAngle)))
+                Self.drawPaceMarkerTick(tickPath, paceStatus: sessionPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+            }
 
-        // Background ring for inner
-        let innerBgPath = NSBezierPath()
-        innerBgPath.appendArc(
-            withCenter: circleCenter,
-            radius: innerRadius,
-            startAngle: 0,
-            endAngle: 360,
-            clockwise: false
-        )
-        backgroundColor.setStroke()
-        innerBgPath.lineWidth = innerStrokeWidth
-        innerBgPath.stroke()
+            // Inner ring (Week) - Week is secondary
+            let innerRadius: CGFloat = outerRadius - 3.5
+            let innerStrokeWidth: CGFloat = 1.5
 
-        // Week progress ring (inner - secondary metric, clockwise from 12 o'clock)
-        if weekPercentage > 0 {
-            let weekEndAngle = 90 - (360 * CGFloat(weekPercentage / 100.0))
-            let innerProgressPath = NSBezierPath()
-            innerProgressPath.appendArc(
+            // Background ring for inner
+            let innerBgPath = NSBezierPath()
+            innerBgPath.appendArc(
                 withCenter: circleCenter,
                 radius: innerRadius,
-                startAngle: 90,
-                endAngle: weekEndAngle,
-                clockwise: true
+                startAngle: 0,
+                endAngle: 360,
+                clockwise: false
             )
-            weekColor.setStroke()
-            innerProgressPath.lineWidth = innerStrokeWidth
-            theme.styleMenuBarRing(innerProgressPath)
-            theme.withMenuBarGlow(weekColor, isDarkMode: isDarkMode) { innerProgressPath.stroke() }
+            backgroundColor.setStroke()
+            innerBgPath.lineWidth = innerStrokeWidth
+            innerBgPath.stroke()
+
+            // Week progress ring (inner - secondary metric, clockwise from 12 o'clock)
+            if weekPercentage > 0 {
+                let weekEndAngle = 90 - (360 * CGFloat(weekPercentage / 100.0))
+                let innerProgressPath = NSBezierPath()
+                innerProgressPath.appendArc(
+                    withCenter: circleCenter,
+                    radius: innerRadius,
+                    startAngle: 90,
+                    endAngle: weekEndAngle,
+                    clockwise: true
+                )
+                weekColor.setStroke()
+                innerProgressPath.lineWidth = innerStrokeWidth
+                theme.styleMenuBarRing(innerProgressPath)
+                theme.withMenuBarGlow(weekColor, isDarkMode: isDarkMode) { innerProgressPath.stroke() }
+            }
+
+            // Week time marker on inner ring
+            if let fraction = weekTimeMarker {
+                let tickAngle = (90 - 360 * fraction) * .pi / 180
+                let innerR = innerRadius - 2.0
+                let outerR = innerRadius + 2.0
+                let tickPath = NSBezierPath()
+                tickPath.move(to: NSPoint(x: circleCenter.x + innerR * cos(tickAngle), y: circleCenter.y + innerR * sin(tickAngle)))
+                tickPath.line(to: NSPoint(x: circleCenter.x + outerR * cos(tickAngle), y: circleCenter.y + outerR * sin(tickAngle)))
+                Self.drawPaceMarkerTick(tickPath, paceStatus: weekPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+            }
+
+            // Profile label below the circle (first 3 characters)
+            let label = String(profileName.prefix(3))
+            let labelAttributes: [NSAttributedString.Key: Any] = [
+                .font: theme.menuBarFont(size: 8, weight: .medium),
+                .foregroundColor: textColor.withAlphaComponent(0.85)
+            ]
+            let labelString = label as NSString
+            let labelSize = labelString.size(withAttributes: labelAttributes)
+            let labelX = (totalWidth - labelSize.width) / 2
+            let labelY: CGFloat = 0
+            labelString.draw(at: NSPoint(x: labelX, y: labelY), withAttributes: labelAttributes)
         }
-
-        // Week time marker on inner ring
-        if let fraction = weekTimeMarker {
-            let tickAngle = (90 - 360 * fraction) * .pi / 180
-            let innerR = innerRadius - 2.0
-            let outerR = innerRadius + 2.0
-            let tickPath = NSBezierPath()
-            tickPath.move(to: NSPoint(x: circleCenter.x + innerR * cos(tickAngle), y: circleCenter.y + innerR * sin(tickAngle)))
-            tickPath.line(to: NSPoint(x: circleCenter.x + outerR * cos(tickAngle), y: circleCenter.y + outerR * sin(tickAngle)))
-            drawPaceMarkerTick(tickPath, paceStatus: weekPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
-        }
-
-        // Profile label below the circle (first 3 characters)
-        let label = String(profileName.prefix(3))
-        let labelAttributes: [NSAttributedString.Key: Any] = [
-            .font: theme.menuBarFont(size: 8, weight: .medium),
-            .foregroundColor: textColor.withAlphaComponent(0.85)
-        ]
-        let labelString = label as NSString
-        let labelSize = labelString.size(withAttributes: labelAttributes)
-        let labelX = (totalWidth - labelSize.width) / 2
-        let labelY: CGFloat = 0
-        labelString.draw(at: NSPoint(x: labelX, y: labelY), withAttributes: labelAttributes)
-
-        return image
     }
 
     // MARK: - Multi-Profile Progress Bar Style
@@ -1162,11 +1138,7 @@ final class MenuBarIconRenderer {
 
         let totalHeight = barHeight + (hasWeek ? spacing + barHeight : 0) + (profileName != nil ? spacing + labelHeight : 0)
         let totalWidth = barWidth
-
-        let image = NSImage(size: NSSize(width: totalWidth, height: totalHeight))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
@@ -1174,58 +1146,58 @@ final class MenuBarIconRenderer {
         let weekColor: NSColor = getColor(for: weekStatus, monochromeMode: monochromeMode, useSystemColor: useSystemColor, isDarkMode: isDarkMode)
         let backgroundColor: NSColor = foregroundColor.withAlphaComponent(0.2)
 
-        var currentY = totalHeight
+        return Self.makeImage(size: NSSize(width: totalWidth, height: totalHeight)) {
+            var currentY = totalHeight
 
-        // Session bar (top)
-        currentY -= barHeight
-        let sessionBgRect = NSRect(x: 0, y: currentY, width: barWidth, height: barHeight)
-        theme.drawMenuBarTrack(sessionBgRect, radius: 2, color: backgroundColor)
+            // Session bar (top)
+            currentY -= barHeight
+            let sessionBgRect = NSRect(x: 0, y: currentY, width: barWidth, height: barHeight)
+            theme.drawMenuBarTrack(sessionBgRect, radius: 2, color: backgroundColor)
 
-        let sessionFillWidth = barWidth * CGFloat(sessionPercentage / 100.0)
-        theme.drawMenuBarFill(track: sessionBgRect, width: sessionFillWidth, radius: 2, color: sessionColor, isDarkMode: isDarkMode)
+            let sessionFillWidth = barWidth * CGFloat(sessionPercentage / 100.0)
+            theme.drawMenuBarFill(track: sessionBgRect, width: sessionFillWidth, radius: 2, color: sessionColor, isDarkMode: isDarkMode)
 
-        // Session time marker tick
-        if let fraction = sessionTimeMarker {
-            let tickX = round(barWidth * fraction)
-            let tickPath = NSBezierPath()
-            tickPath.move(to: NSPoint(x: tickX, y: currentY))
-            tickPath.line(to: NSPoint(x: tickX, y: currentY + barHeight))
-            drawPaceMarkerTick(tickPath, paceStatus: sessionPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
-        }
-
-        // Week bar (if shown)
-        if let weekPct = weekPercentage {
-            currentY -= (spacing + barHeight)
-            let weekBgRect = NSRect(x: 0, y: currentY, width: barWidth, height: barHeight)
-            theme.drawMenuBarTrack(weekBgRect, radius: 2, color: backgroundColor)
-
-            let weekFillWidth = barWidth * CGFloat(weekPct / 100.0)
-            theme.drawMenuBarFill(track: weekBgRect, width: weekFillWidth, radius: 2, color: weekColor, isDarkMode: isDarkMode)
-
-            // Week time marker tick
-            if let fraction = weekTimeMarker {
+            // Session time marker tick
+            if let fraction = sessionTimeMarker {
                 let tickX = round(barWidth * fraction)
                 let tickPath = NSBezierPath()
                 tickPath.move(to: NSPoint(x: tickX, y: currentY))
                 tickPath.line(to: NSPoint(x: tickX, y: currentY + barHeight))
-                drawPaceMarkerTick(tickPath, paceStatus: weekPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode)
+                Self.drawPaceMarkerTick(tickPath, paceStatus: sessionPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+            }
+
+            // Week bar (if shown)
+            if let weekPct = weekPercentage {
+                currentY -= (spacing + barHeight)
+                let weekBgRect = NSRect(x: 0, y: currentY, width: barWidth, height: barHeight)
+                theme.drawMenuBarTrack(weekBgRect, radius: 2, color: backgroundColor)
+
+                let weekFillWidth = barWidth * CGFloat(weekPct / 100.0)
+                theme.drawMenuBarFill(track: weekBgRect, width: weekFillWidth, radius: 2, color: weekColor, isDarkMode: isDarkMode)
+
+                // Week time marker tick
+                if let fraction = weekTimeMarker {
+                    let tickX = round(barWidth * fraction)
+                    let tickPath = NSBezierPath()
+                    tickPath.move(to: NSPoint(x: tickX, y: currentY))
+                    tickPath.line(to: NSPoint(x: tickX, y: currentY + barHeight))
+                    Self.drawPaceMarkerTick(tickPath, paceStatus: weekPaceStatus, showPaceMarker: showPaceMarker, isDarkMode: isDarkMode, theme: theme)
+                }
+            }
+
+            // Profile label (if shown)
+            if let name = profileName {
+                let label = String(name.prefix(3))
+                let labelAttributes: [NSAttributedString.Key: Any] = [
+                    .font: theme.menuBarFont(size: 8, weight: .medium),
+                    .foregroundColor: foregroundColor.withAlphaComponent(0.85)
+                ]
+                let labelString = label as NSString
+                let labelSize = labelString.size(withAttributes: labelAttributes)
+                let labelX = (totalWidth - labelSize.width) / 2
+                labelString.draw(at: NSPoint(x: labelX, y: 0), withAttributes: labelAttributes)
             }
         }
-
-        // Profile label (if shown)
-        if let name = profileName {
-            let label = String(name.prefix(3))
-            let labelAttributes: [NSAttributedString.Key: Any] = [
-                .font: theme.menuBarFont(size: 8, weight: .medium),
-                .foregroundColor: foregroundColor.withAlphaComponent(0.85)
-            ]
-            let labelString = label as NSString
-            let labelSize = labelString.size(withAttributes: labelAttributes)
-            let labelX = (totalWidth - labelSize.width) / 2
-            labelString.draw(at: NSPoint(x: labelX, y: 0), withAttributes: labelAttributes)
-        }
-
-        return image
     }
 
     // MARK: - Multi-Profile Compact Dot Style
@@ -1249,50 +1221,46 @@ final class MenuBarIconRenderer {
 
         let totalHeight = dotSize + spacing + labelHeight
         let totalWidth = max(dotSize + paceDotExtra, 16)
-
-        let image = NSImage(size: NSSize(width: totalWidth, height: totalHeight))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
+        let theme = self.theme
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let foregroundColor = menuBarForegroundColor(isDarkMode: isDarkMode)
         let dotColor: NSColor = getColor(for: status, monochromeMode: monochromeMode, useSystemColor: useSystemColor, isDarkMode: isDarkMode)
 
-        // Draw main status dot
-        let mainDotX = (totalWidth - dotSize - paceDotExtra) / 2
-        let dotRect = NSRect(
-            x: mainDotX,
-            y: totalHeight - dotSize,
-            width: dotSize,
-            height: dotSize
-        )
-        dotColor.setFill()
-        theme.withMenuBarGlow(dotColor, isDarkMode: isDarkMode) { theme.menuBarDotPath(dotRect).fill() }
+        return Self.makeImage(size: NSSize(width: totalWidth, height: totalHeight)) {
+            // Draw main status dot
+            let mainDotX = (totalWidth - dotSize - paceDotExtra) / 2
+            let dotRect = NSRect(
+                x: mainDotX,
+                y: totalHeight - dotSize,
+                width: dotSize,
+                height: dotSize
+            )
+            dotColor.setFill()
+            theme.withMenuBarGlow(dotColor, isDarkMode: isDarkMode) { theme.menuBarDotPath(dotRect).fill() }
 
-        // Pace dot next to main dot
-        if showPaceMarker, let pace = paceStatus {
-            let paceDotSize: CGFloat = 4.0
-            let paceDotX = mainDotX + dotSize + 2
-            let paceDotY = totalHeight - dotSize + (dotSize - paceDotSize) / 2
-            let paceDotPath = NSBezierPath(ovalIn: NSRect(x: paceDotX, y: paceDotY, width: paceDotSize, height: paceDotSize))
-            pace.color.setFill()
-            paceDotPath.fill()
+            // Pace dot next to main dot
+            if showPaceMarker, let pace = paceStatus {
+                let paceDotSize: CGFloat = 4.0
+                let paceDotX = mainDotX + dotSize + 2
+                let paceDotY = totalHeight - dotSize + (dotSize - paceDotSize) / 2
+                let paceDotPath = NSBezierPath(ovalIn: NSRect(x: paceDotX, y: paceDotY, width: paceDotSize, height: paceDotSize))
+                pace.color.setFill()
+                paceDotPath.fill()
+            }
+
+            // Profile initial (if shown)
+            if let initial = profileInitial {
+                let labelAttributes: [NSAttributedString.Key: Any] = [
+                    .font: theme.menuBarFont(size: 8, weight: .bold),
+                    .foregroundColor: foregroundColor.withAlphaComponent(0.85)
+                ]
+                let labelString = initial.uppercased() as NSString
+                let labelSize = labelString.size(withAttributes: labelAttributes)
+                let labelX = (totalWidth - labelSize.width) / 2
+                labelString.draw(at: NSPoint(x: labelX, y: 0), withAttributes: labelAttributes)
+            }
         }
-
-        // Profile initial (if shown)
-        if let initial = profileInitial {
-            let labelAttributes: [NSAttributedString.Key: Any] = [
-                .font: theme.menuBarFont(size: 8, weight: .bold),
-                .foregroundColor: foregroundColor.withAlphaComponent(0.85)
-            ]
-            let labelString = initial.uppercased() as NSString
-            let labelSize = labelString.size(withAttributes: labelAttributes)
-            let labelX = (totalWidth - labelSize.width) / 2
-            labelString.draw(at: NSPoint(x: labelX, y: 0), withAttributes: labelAttributes)
-        }
-
-        return image
     }
 
     // MARK: - Default App Logo (for profiles without credentials)
@@ -1302,41 +1270,33 @@ final class MenuBarIconRenderer {
         // Try to load the app logo from assets
         if let logo = NSImage(named: "HeaderLogo") {
             // Create a copy to avoid modifying the original
-            let resizedLogo = NSImage(size: NSSize(width: 20, height: 20))
-            resizedLogo.lockFocus()
-            defer { resizedLogo.unlockFocus() }
-
-            // Draw the logo centered
-            logo.draw(in: NSRect(x: 0, y: 0, width: 20, height: 20),
-                     from: NSRect.zero,
-                     operation: .sourceOver,
-                     fraction: 1.0)
-
-            return resizedLogo
+            return Self.makeImage(size: NSSize(width: 20, height: 20)) {
+                // Draw the logo centered
+                logo.draw(in: NSRect(x: 0, y: 0, width: 20, height: 20),
+                         from: NSRect.zero,
+                         operation: .sourceOver,
+                         fraction: 1.0)
+            }
         }
 
         // Fallback: Create a simple circle icon if logo not found
         let size: CGFloat = 20
-        let image = NSImage(size: NSSize(width: size, height: size))
-
-        image.lockFocus()
-        defer { image.unlockFocus() }
 
         // Use isDarkMode to determine correct foreground color for menu bar
         let color: NSColor = menuBarForegroundColor(isDarkMode: isDarkMode)
 
-        // Draw a simple circle
-        let circlePath = NSBezierPath(ovalIn: NSRect(x: 2, y: 2, width: size - 4, height: size - 4))
-        color.withAlphaComponent(0.7).setStroke()
-        circlePath.lineWidth = 2.0
-        circlePath.stroke()
+        return Self.makeImage(size: NSSize(width: size, height: size)) {
+            // Draw a simple circle
+            let circlePath = NSBezierPath(ovalIn: NSRect(x: 2, y: 2, width: size - 4, height: size - 4))
+            color.withAlphaComponent(0.7).setStroke()
+            circlePath.lineWidth = 2.0
+            circlePath.stroke()
 
-        // Draw a small dot in the center
-        let dotPath = NSBezierPath(ovalIn: NSRect(x: size/2 - 2, y: size/2 - 2, width: 4, height: 4))
-        color.setFill()
-        dotPath.fill()
-
-        return image
+            // Draw a small dot in the center
+            let dotPath = NSBezierPath(ovalIn: NSRect(x: size/2 - 2, y: size/2 - 2, width: 4, height: 4))
+            color.setFill()
+            dotPath.fill()
+        }
     }
 
     // MARK: - Multi-Profile Percentage Style
@@ -1393,44 +1353,55 @@ final class MenuBarIconRenderer {
         let labelSpacing: CGFloat = profileName != nil ? 1 : 0
         let totalWidth = max(textSize.width + 2 + paceDotExtra, profileName != nil ? CGFloat(String(profileName!.prefix(3)).count) * 6 + 4 : 0)
         let totalHeight = textSize.height + labelSpacing + labelHeight
+        let theme = self.theme
+        // Immutable copy for the drawing handler, which can run again later.
+        let percentageText = NSAttributedString(attributedString: attributed)
 
-        let image = NSImage(size: NSSize(width: totalWidth, height: totalHeight))
+        return Self.makeImage(size: NSSize(width: totalWidth, height: totalHeight)) {
+            // Draw percentage text at top, centered (shift left slightly if pace dot present)
+            let textX = (totalWidth - textSize.width - paceDotExtra) / 2
+            let textY = totalHeight - textSize.height
+            percentageText.draw(at: NSPoint(x: textX, y: textY))
 
-        image.lockFocus()
-        defer { image.unlockFocus() }
+            // Pace dot after the percentage text
+            if showPaceMarker, let pace = sessionPaceStatus {
+                let dotSize: CGFloat = 4.0
+                let dotX = textX + textSize.width + 2
+                let dotY = textY + (textSize.height - dotSize) / 2
+                let dotPath = NSBezierPath(ovalIn: NSRect(x: dotX, y: dotY, width: dotSize, height: dotSize))
+                pace.color.setFill()
+                dotPath.fill()
+            }
 
-        // Draw percentage text at top, centered (shift left slightly if pace dot present)
-        let textX = (totalWidth - textSize.width - paceDotExtra) / 2
-        let textY = totalHeight - textSize.height
-        attributed.draw(at: NSPoint(x: textX, y: textY))
-
-        // Pace dot after the percentage text
-        if showPaceMarker, let pace = sessionPaceStatus {
-            let dotSize: CGFloat = 4.0
-            let dotX = textX + textSize.width + 2
-            let dotY = textY + (textSize.height - dotSize) / 2
-            let dotPath = NSBezierPath(ovalIn: NSRect(x: dotX, y: dotY, width: dotSize, height: dotSize))
-            pace.color.setFill()
-            dotPath.fill()
+            // Profile label below (if shown)
+            if let name = profileName {
+                let label = String(name.prefix(3))
+                let labelAttributes: [NSAttributedString.Key: Any] = [
+                    .font: theme.menuBarFont(size: 8, weight: .medium),
+                    .foregroundColor: foregroundColor.withAlphaComponent(0.85)
+                ]
+                let labelString = label as NSString
+                let labelSize = labelString.size(withAttributes: labelAttributes)
+                let labelX = (totalWidth - labelSize.width) / 2
+                labelString.draw(at: NSPoint(x: labelX, y: 0), withAttributes: labelAttributes)
+            }
         }
-
-        // Profile label below (if shown)
-        if let name = profileName {
-            let label = String(name.prefix(3))
-            let labelAttributes: [NSAttributedString.Key: Any] = [
-                .font: theme.menuBarFont(size: 8, weight: .medium),
-                .foregroundColor: foregroundColor.withAlphaComponent(0.85)
-            ]
-            let labelString = label as NSString
-            let labelSize = labelString.size(withAttributes: labelAttributes)
-            let labelX = (totalWidth - labelSize.width) / 2
-            labelString.draw(at: NSPoint(x: labelX, y: 0), withAttributes: labelAttributes)
-        }
-
-        return image
     }
 
     // MARK: - Helper Methods
+
+    /// Builds an image whose content is drawn by `draw` at the backing scale of the
+    /// screen that shows it (upstream #374). `lockFocus()` rasterized once at the main
+    /// screen's scale, so with a 1x monitor as the main display the icons were blurry on
+    /// a Retina screen. AppKit can call `draw` later and more than once, so it must use
+    /// only values computed before this call. The coordinate system is unflipped, as
+    /// with `lockFocus()`.
+    private static func makeImage(size: NSSize, draw: @escaping () -> Void) -> NSImage {
+        NSImage(size: size, flipped: false) { _ in
+            draw()
+            return true
+        }
+    }
 
     /// Returns the appropriate foreground color for menu bar icons based on appearance
     /// This is needed because NSColor.labelColor doesn't resolve correctly in image drawing contexts
@@ -1478,17 +1449,19 @@ final class MenuBarIconRenderer {
     /// Draws a pace-colored tick mark. When showPaceMarker is on and pace data is available,
     /// the tick color reflects the 6-tier pace urgency (green→purple) regardless of color mode.
     /// Otherwise falls back to the menu bar foreground color (current upstream behavior).
-    private func drawPaceMarkerTick(
+    /// Static so image drawing handlers can call it without capturing the renderer.
+    private static func drawPaceMarkerTick(
         _ path: NSBezierPath,
         paceStatus: PaceStatus?,
         showPaceMarker: Bool,
-        isDarkMode: Bool
+        isDarkMode: Bool,
+        theme: AppTheme
     ) {
         let color: NSColor
         if showPaceMarker, let pace = paceStatus {
             color = pace.color
         } else {
-            color = menuBarForegroundColor(isDarkMode: isDarkMode)
+            color = theme.menuBarForeground(isDarkMode: isDarkMode)
         }
         color.setStroke()
         path.lineWidth = 2.0
