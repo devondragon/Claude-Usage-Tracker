@@ -343,15 +343,17 @@ final class StatusBarUIManager {
 
     /// Adds a thin green underline to an image to indicate the active profile
     private func addGreenUnderline(to image: NSImage) -> NSImage {
-        let newImage = NSImage(size: image.size)
-        newImage.lockFocus()
-        defer { newImage.unlockFocus() }
-        // Shift content up 2px to create a 1px gap above the underline
-        image.draw(at: NSPoint(x: 0, y: 2), from: .zero, operation: .copy, fraction: 1.0)
         let theme = ThemeManager.shared.current
-        (theme.id == .system ? NSColor.systemGreen : theme.safe).setFill()
-        NSBezierPath(rect: NSRect(x: 1, y: 0, width: image.size.width - 2, height: 1)).fill()
-        return newImage
+        let underlineColor = theme.id == .system ? NSColor.systemGreen : theme.safe
+        let size = image.size
+        // Drawn at the scale of the screen showing it, like the icon itself (upstream #374).
+        return NSImage(size: size, flipped: false) { _ in
+            // Shift content up 2px to create a 1px gap above the underline
+            image.draw(at: NSPoint(x: 0, y: 2), from: .zero, operation: .copy, fraction: 1.0)
+            underlineColor.setFill()
+            NSBezierPath(rect: NSRect(x: 1, y: 0, width: size.width - 2, height: 1)).fill()
+            return true
+        }
     }
 
     /// Updates all multi-profile status items
