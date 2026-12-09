@@ -19,7 +19,7 @@ Work order:
 3. Auto-start: fix #334 first, then the new controls. Write a short design doc before coding, since PR #349 overlaps.
 4. The rest of phase 2, then phase 3.
 
-## Status (updated 2026-11-30)
+## Status (updated 2026-12-09)
 
 Done and merged into this fork's `main` (fork PRs #1 to #7, #9, and #10):
 
@@ -57,6 +57,14 @@ Upstream review 2026-11-30 (still no new commits after v3.4.0):
 - PR #370 (pace markers on the Fable and Sonnet weekly bars): needs weekend pace, so it moves into batch 5.
 - PR #372 (monthly spend limit from `/usage`): the fork already does this (#10). #375 (Enterprise spend shows $0.00) is in upstream's `/usage/spend` call, which the fork does not make.
 - Skipped: PR #368 (SuperGrok), PR #378 (Google Antigravity), PR #369 (Russian), #376 (reasoning effort in the app's statusline).
+
+Upstream review 2026-12-09 (still no new commits after v3.4.0):
+
+- PR #381, commit `41475abd` (multi-profile items about 1.5 times as wide as other menu bar items, because AppKit's own padding came on top of the app's 32pt grid): ported as fork PR #28. The upstream test called the profile-icon API from the PR's other commit, so the fork's copy uses the fork's renderer signatures and runs for every theme. The profile-icon half of #381 (#379) is not ported; take it only if per-profile icons are wanted.
+- PR #383 (working hours and a "Limiting Quota" metric, +3,599 lines): implements #367. Too large to merge, but its rule for picking the limiting quota (earliest predicted exhaustion, not the highest percentage) is input for batch 5.
+- PR #382 (provider first, one active profile per provider, +3,632/-1,042 in 71 files): skipped. It replaces Multi-Profile Display and rewrites profile storage and the Settings tree.
+- #366: a commenter tied the VM_ALLOCATE growth to builds signed with a Team ID (the login-keychain path). The `/Applications` copy (team `NLLX25D2J2`, with PR #371) had a 96 MB footprint and 5 untagged regions after 2 days of uptime. Its peak footprint was 564 MB at some earlier point, cause unknown.
+- #384 (popover renders white on macOS 26.7.3, no PR): not yet checked in the fork. The fork has the macOS 26 background fix (#333).
 
 Later: Keep Awake, desktop widgets, Persian. Skipped: sponsor placement, macOS 13 target, upstream's monthly spend design (#287, #325).
 
