@@ -859,10 +859,19 @@ class ClaudeAPIService: APIServiceProtocol {
         // Parse Claude's actual API response structure
 
         if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            // One shared formatter for every resets_at field in this response —
-            // ISO8601DateFormatter construction is expensive.
-            let resetTimeFormatter = ISO8601DateFormatter()
-            resetTimeFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            // resets_at arrives both with fractional seconds
+            // ("2026-11-03T02:10:00.133519+00:00") and without
+            // ("2026-12-23T09:00:00+00:00"). A formatter accepts only one form, so
+            // try both; a miss here falls back to next Monday 12:59 local and puts
+            // the weekly time marker days off. The formatters are built once per
+            // response because ISO8601DateFormatter construction is expensive.
+            let fractionalFormatter = ISO8601DateFormatter()
+            fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            let plainFormatter = ISO8601DateFormatter()
+            plainFormatter.formatOptions = [.withInternetDateTime]
+            func parseResetTime(_ raw: String) -> Date? {
+                fractionalFormatter.date(from: raw) ?? plainFormatter.date(from: raw)
+            }
 
             // Extract session usage (five_hour)
             var sessionPercentage = 0.0
@@ -872,7 +881,7 @@ class ClaudeAPIService: APIServiceProtocol {
                     sessionPercentage = parseUtilization(utilization)
                 }
                 if let resetsAt = fiveHour["resets_at"] as? String {
-                    sessionResetTime = resetTimeFormatter.date(from: resetsAt) ?? sessionResetTime
+                    sessionResetTime = parseResetTime(resetsAt) ?? sessionResetTime
                 }
             }
 
@@ -884,7 +893,7 @@ class ClaudeAPIService: APIServiceProtocol {
                     weeklyPercentage = parseUtilization(utilization)
                 }
                 if let resetsAt = sevenDay["resets_at"] as? String {
-                    weeklyResetTime = resetTimeFormatter.date(from: resetsAt) ?? weeklyResetTime
+                    weeklyResetTime = parseResetTime(resetsAt) ?? weeklyResetTime
                 }
             }
 
@@ -904,7 +913,7 @@ class ClaudeAPIService: APIServiceProtocol {
                     sonnetPercentage = parseUtilization(utilization)
                 }
                 if let resetsAt = sevenDaySonnet["resets_at"] as? String {
-                    sonnetResetTime = resetTimeFormatter.date(from: resetsAt)
+                    sonnetResetTime = parseResetTime(resetsAt)
                 }
             }
 
@@ -916,7 +925,7 @@ class ClaudeAPIService: APIServiceProtocol {
                     designPercentage = parseUtilization(utilization)
                 }
                 if let resetsAt = sevenDayDesign["resets_at"] as? String {
-                    designResetTime = resetTimeFormatter.date(from: resetsAt)
+                    designResetTime = parseResetTime(resetsAt)
                 }
             }
 
@@ -928,7 +937,7 @@ class ClaudeAPIService: APIServiceProtocol {
                     fablePercentage = parseUtilization(utilization)
                 }
                 if let resetsAt = sevenDayFable["resets_at"] as? String {
-                    fableResetTime = resetTimeFormatter.date(from: resetsAt)
+                    fableResetTime = parseResetTime(resetsAt)
                 }
             }
 
@@ -945,7 +954,7 @@ class ClaudeAPIService: APIServiceProtocol {
                           let model = scope["model"] as? [String: Any],
                           let percentValue = limit["percent"] else { continue }
                     let percent = parseUtilization(percentValue)
-                    let resetTime = (limit["resets_at"] as? String).flatMap { resetTimeFormatter.date(from: $0) }
+                    let resetTime = (limit["resets_at"] as? String).flatMap { parseResetTime($0) }
 
                     // Match on the stable model id when the API provides one;
                     // display_name is a rename-prone human label kept as fallback.
