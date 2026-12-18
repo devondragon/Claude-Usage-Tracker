@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Pipes to helper processes are closed right away** (upstream #393, PR #394): the app left the pipes of its `security`, `zsh`, and `codex` calls for the system to close later. Upstream users saw thousands of open pipes after a few days.
 - **Switching profiles during a refresh no longer saves one account's numbers under another**: in single-profile mode a finished refresh was saved to whichever profile was active by then. A result is now dropped when the active profile, or the profile's Codex folder, changed while the refresh was running.
 - **Codex plans without rate limits no longer show 0% bars in the popover**: some enterprise plans report only a credit balance. The popover now says that no limits were reported and shows the credits, and nothing is recorded in usage history.
 - **Weekly time marker placed days off after the API dropped fractional seconds**: `/api/oauth/usage` now sends `resets_at` as `2026-12-23T09:00:00+00:00`, without fractional seconds. The usage parser accepted only the fractional form, so every reset time failed to parse and the weekly reset fell back to next Monday 12:59 local. The weekly bar's time marker and pace coloring then measured the week from the wrong start (a week that reset that morning showed about a third elapsed). The parser now accepts both forms for the session, weekly, and per-model reset times.
