@@ -257,6 +257,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
         }
     }
 
+    /// Opening the app again (Finder, Spotlight, Launchpad) while it runs opens
+    /// Settings. Without this, a menu bar item the user removed with Command-drag,
+    /// or that macOS hides, left no way back into the app (upstream #346).
+    /// Unconditional: the notch HUD and a detached popover count as visible windows.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        menuBarManager?.openSettings()
+        return true
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         // Keep running even if all windows are closed
         return false
