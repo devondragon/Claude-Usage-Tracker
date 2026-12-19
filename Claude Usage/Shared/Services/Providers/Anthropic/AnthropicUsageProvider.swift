@@ -71,8 +71,12 @@ final class AnthropicUsageProvider: UsageProviderService {
         // profile would silently return the active profile's stats.
         // A pinned profile never falls back to it: its own entry is its only CLI source,
         // and the default login can be a different account.
+        // An unpinned profile skips it too when it is known to be another account's login
+        // (a dead saved login, or "Switch Anyway"), which would show that account's usage
+        // under this profile's name (upstream #362). Unknown identities still use it.
         if profile.customKeychainServiceName == nil,
            profile.id == ProfileManager.shared.activeProfile?.id,
+           !ClaudeCodeSyncService.shared.systemLoginBelongsToAnotherAccount(than: profile),
            let systemCredentials = try? ClaudeCodeSyncService.shared.readSystemCredentials(),
            !ClaudeCodeSyncService.shared.isTokenExpired(systemCredentials),
            let accessToken = ClaudeCodeSyncService.shared.extractAccessToken(from: systemCredentials) {
@@ -176,7 +180,8 @@ final class AnthropicUsageProvider: UsageProviderService {
     }
 
     /// The plan from the profile's pinned keychain entry or, for the active
-    /// unpinned profile, the system login. Cached for `planLookupInterval`.
+    /// unpinned profile, the system login unless it is known to be another
+    /// account's. Cached for `planLookupInterval`.
     private func keychainPlanLookup(for profile: Profile) -> Bool? {
         let now = Date()
         if let cached = planLookups[profile.id],
@@ -188,7 +193,8 @@ final class AnthropicUsageProvider: UsageProviderService {
         var json: String?
         if let service = profile.customKeychainServiceName {
             json = sync.readKeychainCredentials(serviceName: service)
-        } else if profile.id == ProfileManager.shared.activeProfile?.id {
+        } else if profile.id == ProfileManager.shared.activeProfile?.id,
+                  !sync.systemLoginBelongsToAnotherAccount(than: profile) {
             json = try? sync.readSystemCredentials()
         }
         let value = json.flatMap(Self.planHasNoSessionLimit(credentialsJSON:))
