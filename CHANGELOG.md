@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Auto-start no longer pings Max 20x and Ultra accounts**: these plans have no 5-hour window, so the ping could never open one. Auto-start kept sending three pings, pausing 5 hours, and trying again. It now skips the profile with "the plan has no 5-hour session limit".
 - **The API Cost card finds API key names again** (upstream #408, PR #409): the key name lookup used an address that returns 404, so a key was listed by raw ID unless its cost entry carried a name. The lookup now uses the Console's own address and includes disabled keys. A failed lookup still falls back to the name in the cost entry, then the ID, and is now logged.
 - **The popover hides the 5-hour session row for Max 20x and Ultra**: these plans have no session limit, so the row always showed 0% and a reset time 5 hours out. The weekly rows are unchanged.
+- **White popover text on a white background on macOS 26** (upstream #384): the opaque popover and Settings backgrounds took their shade from the app's appearance once, when they were created. With a dark menu bar on a Mac in light mode, that gave white text on a light background. They now follow the appearance of the window they are in.
 
 ## [3.3.0] - 2026-08-29
 
