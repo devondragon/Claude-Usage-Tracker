@@ -107,6 +107,13 @@ class ClaudeAPIService: APIServiceProtocol {
             LoggingService.shared.logError("ClaudeAPIService.getAuthentication: pinned profile has no valid credentials; not using the default Claude Code login")
             throw AppError.sessionKeyNotFound()
         }
+        // Nor when the default login is known to be another account. A profile whose saved
+        // login died, or that was activated with "Switch Anyway" (upstream #363), would
+        // otherwise show that account's usage under its own name (upstream #362).
+        if ClaudeCodeSyncService.shared.systemLoginBelongsToAnotherAccount(than: activeProfile) {
+            LoggingService.shared.log("ClaudeAPIService: the default Claude Code login belongs to another account; not using it for '\(activeProfile.name)'")
+            throw AppError.sessionKeyNotFound()
+        }
         do {
             if let systemCredentials = try ClaudeCodeSyncService.shared.readSystemCredentials() {
                 LoggingService.shared.log("ClaudeAPIService: Found CLI credentials in system Keychain")
