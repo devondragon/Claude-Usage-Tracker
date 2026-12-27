@@ -1064,8 +1064,6 @@
 "codex.source_manual" = "Manuell gespeicherte Zugangsdaten";
 "codex.signed_in_as" = "Angemeldet als %@";
 "codex.test_connection" = "Verbindung testen";
-"codex.last_refresh" = "Tokens aktualisiert %@";
-"codex.cli_not_detected" = "Codex-CLI nicht erkannt";
 "codex.cli_not_detected_hint" = "Installiere die Codex-CLI und führe `codex` aus, um dich anzumelden, oder füge unten Zugangsdaten ein.";
 "codex.rescan" = "Erneut suchen";
 "codex.test_success" = "Verbindung OK";

@@ -102,4 +102,33 @@ final class CodexHomeTests: XCTestCase {
         let empty = try makeHome(".codex-chosen")
         XCTAssertTrue(Profile(name: "Work", provider: .codex, codexHomePath: empty.path).hasUsageCredentials)
     }
+
+    // MARK: - Choosing a folder
+
+    func testChoosingAnotherFolderDropsTheOldAccountsUsage() throws {
+        let old = CodexHome(url: try makeHome(".codex-old"))
+        let new = CodexHome(url: try makeHome(".codex-new"))
+        let profile = Profile(name: "Work", provider: .codex, codexHomePath: old.path, claudeUsage: .empty)
+
+        let changed = profile.selectingCodexHome(new)
+        XCTAssertEqual(changed.codexHomePath, new.path)
+        XCTAssertNil(changed.claudeUsage)
+        XCTAssertNotNil(profile.selectingCodexHome(old).claudeUsage)
+    }
+
+    func testLoginIsReadFromAuthFileWithoutTheCLI() async throws {
+        // {"email":"me@example.com"} as an unsigned JWT payload.
+        let token = "e30.eyJlbWFpbCI6Im1lQGV4YW1wbGUuY29tIn0.x"
+        let home = CodexHome(url: try makeHome(".codex-a", files: [
+            "auth.json": #"{"tokens": {"access_token": "a", "id_token": "\#(token)"}}"#
+        ]))
+        let login = await CodexLogin.read(home) { throw CodexCLIError.notInstalled }
+        XCTAssertEqual(login, .signedIn(email: "me@example.com"))
+    }
+
+    func testLoginReportsAMissingCLI() async throws {
+        let home = CodexHome(url: try makeHome(".codex-b"))
+        let login = await CodexLogin.read(home) { throw CodexCLIError.notInstalled }
+        XCTAssertEqual(login, .unavailable("error.codex_cli_not_found".localized))
+    }
 }

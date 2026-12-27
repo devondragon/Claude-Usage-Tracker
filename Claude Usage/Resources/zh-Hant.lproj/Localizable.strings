@@ -1050,8 +1050,6 @@
 "codex.source_manual" = "正在使用手動儲存的憑證";
 "codex.signed_in_as" = "已登入為 %@";
 "codex.test_connection" = "測試連線";
-"codex.last_refresh" = "權杖已重新整理 %@";
-"codex.cli_not_detected" = "未偵測到 Codex CLI";
 "codex.cli_not_detected_hint" = "安裝 Codex CLI 並執行 `codex` 登入,或在下方貼上憑證。";
 "codex.rescan" = "重新掃描";
 "codex.test_success" = "連線正常";

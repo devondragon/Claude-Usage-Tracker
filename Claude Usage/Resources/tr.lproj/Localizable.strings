@@ -1056,8 +1056,6 @@
 "codex.source_manual" = "Elle kaydedilen kimlik bilgileri kullanılıyor";
 "codex.signed_in_as" = "%@ olarak oturum açıldı";
 "codex.test_connection" = "Bağlantıyı Test Et";
-"codex.last_refresh" = "Belirteçler yenilendi %@";
-"codex.cli_not_detected" = "Codex CLI algılanmadı";
 "codex.cli_not_detected_hint" = "Codex CLI'ı kurun ve oturum açmak için `codex` çalıştırın veya kimlik bilgilerini aşağıya yapıştırın.";
 "codex.rescan" = "Yeniden Tara";
 "codex.test_success" = "Bağlantı Tamam";

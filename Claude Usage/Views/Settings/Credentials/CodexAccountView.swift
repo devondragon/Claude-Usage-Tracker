@@ -4,9 +4,9 @@
 //
 //  Created by Claude Code on 2026-07-15.
 //
-//  Credentials view for OpenAI Codex profiles: auto-detects the Codex CLI's
-//  ~/.codex/auth.json (read live by default), with a manual paste fallback
-//  and a connection test against the usage endpoint.
+//  Credentials view for OpenAI Codex profiles: choose the Codex folder whose login
+//  the profile tracks, or paste credentials. Shown as an in-place settings section,
+//  not a sheet; the setup wizard has its own Codex step (CodexSetupView).
 //
 
 import SwiftUI
@@ -14,7 +14,7 @@ import SwiftUI
 struct CodexAccountView: View {
     @StateObject private var profileManager = ProfileManager.shared
 
-    @State private var detectedCredentials: CodexCredentials?
+    @StateObject private var directory = CodexHomeDirectory()
     @State private var manualJSON: String = ""
     @State private var isTesting = false
     @State private var testResult: TestResult?
@@ -35,20 +35,21 @@ struct CodexAccountView: View {
 
                 if let profile = profileManager.activeProfile {
                     statusCard(for: profile)
-                    detectionCard(for: profile)
+                    folderCard(for: profile)
                     manualEntryCard(for: profile)
                 }
             }
             .padding()
         }
-        .onAppear { refreshDetection() }
+        .task(id: profileManager.activeProfile?.id) { await reload() }
     }
 
     // MARK: - Status
 
     private func statusCard(for profile: Profile) -> some View {
         let usesManual = profile.codexCredentialsJSON != nil
-        let connected = usesManual || detectedCredentials != nil
+        let login = directory.logins[CodexHome.home(for: profile)]
+        let connected = usesManual || login?.isSignedIn == true
 
         return HStack(spacing: DesignTokens.Spacing.medium) {
             Circle()
@@ -64,12 +65,12 @@ struct CodexAccountView: View {
                         Text("codex.source_manual".localized)
                             .font(DesignTokens.Typography.caption)
                             .foregroundColor(.secondary)
-                    } else if let email = detectedCredentials?.email {
+                    } else if case .signedIn(let email?) = login {
                         Text("codex.signed_in_as".localized(with: email))
                             .font(DesignTokens.Typography.caption)
                             .foregroundColor(.secondary)
                     } else {
-                        Text("codex.source_authfile".localized)
+                        Text("codex.source_cli".localized)
                             .font(DesignTokens.Typography.caption)
                             .foregroundColor(.secondary)
                     }
@@ -99,63 +100,44 @@ struct CodexAccountView: View {
         )
     }
 
-    // MARK: - Auto-detection
+    // MARK: - Codex folder
 
-    private func detectionCard(for profile: Profile) -> some View {
+    private func folderCard(for profile: Profile) -> some View {
         SettingsSectionCard(
-            title: "codex.cli_detection_title".localized,
-            subtitle: "codex.cli_detection_subtitle".localized
+            title: "codex.folder_title".localized,
+            subtitle: "codex.folder_subtitle".localized
         ) {
             VStack(alignment: .leading, spacing: DesignTokens.Spacing.medium) {
-                if let credentials = detectedCredentials {
-                    HStack(spacing: DesignTokens.Spacing.iconText) {
-                        Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: DesignTokens.Icons.standard))
-                            .foregroundColor(.green)
-                            .frame(width: DesignTokens.Spacing.iconFrame)
+                CodexHomePicker(
+                    directory: directory,
+                    selection: CodexHome.home(for: profile),
+                    owner: { owner(of: $0, besides: profile) },
+                    onSelect: { select($0, for: profile) }
+                )
+                // Pasted credentials take priority over any folder.
+                .disabled(profile.codexCredentialsJSON != nil)
 
-                        VStack(alignment: .leading, spacing: DesignTokens.Spacing.extraSmall) {
-                            Text("codex.cli_detected".localized)
-                                .font(DesignTokens.Typography.body)
-                            if let email = credentials.email {
-                                Text(email)
-                                    .font(DesignTokens.Typography.monospaced)
-                                    .foregroundColor(.secondary)
-                            }
-                            if let lastRefresh = credentials.lastRefresh {
-                                Text("codex.last_refresh".localized(with: relativeString(lastRefresh)))
-                                    .font(DesignTokens.Typography.caption)
-                                    .foregroundColor(.secondary)
-                            }
-                        }
-                    }
-
-                    if profile.codexCredentialsJSON == nil {
-                        Text("codex.live_read_note".localized)
-                            .font(DesignTokens.Typography.caption)
-                            .foregroundColor(.secondary)
-                    }
+                if directory.isLoading || directory.logins.values.contains(where: \.isSignedIn) {
+                    Text("codex.live_read_note".localized)
+                        .font(DesignTokens.Typography.caption)
+                        .foregroundColor(.secondary)
                 } else {
                     HStack(spacing: DesignTokens.Spacing.iconText) {
                         Image(systemName: "exclamationmark.circle")
                             .font(.system(size: DesignTokens.Icons.standard))
                             .foregroundColor(.orange)
                             .frame(width: DesignTokens.Spacing.iconFrame)
-
-                        VStack(alignment: .leading, spacing: DesignTokens.Spacing.extraSmall) {
-                            Text("codex.cli_not_detected".localized)
-                                .font(DesignTokens.Typography.body)
-                            Text("codex.cli_not_detected_hint".localized)
-                                .font(DesignTokens.Typography.caption)
-                                .foregroundColor(.secondary)
-                        }
+                        Text("codex.cli_not_detected_hint".localized)
+                            .font(DesignTokens.Typography.caption)
+                            .foregroundColor(.secondary)
                     }
                 }
 
                 HStack {
                     Button("codex.rescan".localized) {
-                        refreshDetection()
+                        Task { await reload() }
                     }
+                    .disabled(directory.isLoading)
 
                     if let result = testResult {
                         switch result {
@@ -228,8 +210,26 @@ struct CodexAccountView: View {
 
     // MARK: - Actions
 
-    private func refreshDetection() {
-        detectedCredentials = try? CodexAuthService.shared.loadFromAuthFile(in: .defaultHome())
+    private func reload() async {
+        testResult = nil
+        guard let profile = profileManager.activeProfile else { return }
+        await directory.reload(including: CodexHome.home(for: profile))
+    }
+
+    private func select(_ home: CodexHome, for profile: Profile) {
+        testResult = nil
+        profileManager.updateProfile(profile.selectingCodexHome(home))
+        NotificationCenter.default.post(name: .credentialsChanged, object: nil)
+    }
+
+    /// Another profile that already follows this folder's login.
+    private func owner(of home: CodexHome, besides profile: Profile) -> String? {
+        profileManager.profiles.first {
+            $0.id != profile.id
+                && $0.provider == profile.provider
+                && $0.codexCredentialsJSON == nil
+                && CodexHome.home(for: $0) == home
+        }?.name
     }
 
     private func saveManualCredentials(_ json: String?, for profile: Profile) {
@@ -264,11 +264,5 @@ struct CodexAccountView: View {
                 }
             }
         }
-    }
-
-    private func relativeString(_ date: Date) -> String {
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .full
-        return formatter.localizedString(for: date, relativeTo: Date())
     }
 }

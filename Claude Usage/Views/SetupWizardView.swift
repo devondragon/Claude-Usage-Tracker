@@ -1109,13 +1109,15 @@ struct ProviderChoiceSetupView: View {
 
 // MARK: - Codex Setup
 
-/// Wizard step for OpenAI Codex profiles: detect the Codex CLI's auth.json,
-/// or accept manually pasted credentials.
+/// Wizard step for OpenAI Codex profiles: choose a signed-in Codex folder, or
+/// accept manually pasted credentials.
 struct CodexSetupView: View {
     let onDone: () -> Void
     let onBack: () -> Void
 
-    @State private var detected: CodexCredentials?
+    @StateObject private var directory = CodexHomeDirectory()
+    @State private var selection = CodexHome.defaultHome()
+    @State private var hasChecked = false
     @State private var manualJSON = ""
     @State private var errorMessage: String?
 
@@ -1133,18 +1135,22 @@ struct CodexSetupView: View {
                         .foregroundColor(.green)
                 }
 
-                if let detected {
+                if !hasChecked {
+                    ProgressView()
+                } else if directory.logins.values.contains(where: \.isSignedIn) {
                     Text("setup.codex_detected.title".localized)
                         .font(.system(size: 24, weight: .bold))
 
-                    Text(detected.email.map { "codex.signed_in_as".localized(with: $0) }
-                         ?? "setup.codex_detected.description".localized)
+                    Text("setup.codex_detected.description".localized)
                         .font(.system(size: 14))
                         .foregroundColor(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 60)
 
-                    Button(action: onDone) {
+                    CodexHomePicker(directory: directory, selection: selection) { selection = $0 }
+                        .frame(width: 380)
+
+                    Button(action: startTracking) {
                         HStack(spacing: 8) {
                             Image(systemName: "chart.bar.fill")
                             Text("setup.cli_detected.start".localized)
@@ -1155,6 +1161,7 @@ struct CodexSetupView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
+                    .disabled(directory.logins[selection]?.isSignedIn != true)
                 } else {
                     Text("setup.codex_not_detected.title".localized)
                         .font(.system(size: 24, weight: .bold))
@@ -1203,9 +1210,21 @@ struct CodexSetupView: View {
             Spacer()
         }
         .frame(width: 580, height: 680)
-        .onAppear {
-            detected = try? CodexAuthService.shared.loadFromAuthFile(in: .defaultHome())
+        .task {
+            if let profile = ProfileManager.shared.activeProfile { selection = CodexHome.home(for: profile) }
+            await directory.reload(including: selection)
+            if directory.logins[selection]?.isSignedIn != true,
+               let signedIn = directory.homes.first(where: { directory.logins[$0]?.isSignedIn == true }) {
+                selection = signedIn
+            }
+            hasChecked = true
         }
+    }
+
+    private func startTracking() {
+        guard let profile = ProfileManager.shared.activeProfile else { return }
+        ProfileManager.shared.updateProfile(profile.selectingCodexHome(selection))
+        onDone()
     }
 
     private func saveManual() {

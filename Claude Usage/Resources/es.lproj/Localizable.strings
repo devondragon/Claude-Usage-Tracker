@@ -1045,8 +1045,6 @@
 "codex.source_manual" = "Usando credenciales guardadas manualmente";
 "codex.signed_in_as" = "Sesión iniciada como %@";
 "codex.test_connection" = "Probar conexión";
-"codex.last_refresh" = "Tokens actualizados %@";
-"codex.cli_not_detected" = "CLI de Codex no detectada";
 "codex.cli_not_detected_hint" = "Instala la CLI de Codex y ejecuta `codex` para iniciar sesión, o pega las credenciales abajo.";
 "codex.rescan" = "Reescanear";
 "codex.test_success" = "Conexión correcta";

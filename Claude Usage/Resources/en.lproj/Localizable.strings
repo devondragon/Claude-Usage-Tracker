@@ -1060,8 +1060,6 @@
 "codex.source_manual" = "Using manually saved credentials";
 "codex.signed_in_as" = "Signed in as %@";
 "codex.test_connection" = "Test Connection";
-"codex.last_refresh" = "Tokens refreshed %@";
-"codex.cli_not_detected" = "Codex CLI not detected";
 "codex.cli_not_detected_hint" = "Install the Codex CLI and run `codex` to log in, or paste credentials below.";
 "codex.rescan" = "Rescan";
 "codex.test_success" = "Connection OK";

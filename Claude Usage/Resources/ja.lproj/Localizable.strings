@@ -1064,8 +1064,6 @@
 "codex.source_manual" = "手動で保存した認証情報を使用中";
 "codex.signed_in_as" = "%@ としてサインイン中";
 "codex.test_connection" = "接続テスト";
-"codex.last_refresh" = "トークン更新: %@";
-"codex.cli_not_detected" = "Codex CLIが見つかりません";
 "codex.cli_not_detected_hint" = "Codex CLIをインストールして `codex` を実行しサインインするか、下に認証情報を貼り付けてください。";
 "codex.rescan" = "再スキャン";
 "codex.test_success" = "接続OK";

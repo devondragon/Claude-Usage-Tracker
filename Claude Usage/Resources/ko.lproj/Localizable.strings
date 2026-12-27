@@ -1073,8 +1073,6 @@
 "codex.source_manual" = "수동으로 저장한 자격 증명 사용 중";
 "codex.signed_in_as" = "%@(으)로 로그인됨";
 "codex.test_connection" = "연결 테스트";
-"codex.last_refresh" = "토큰 갱신: %@";
-"codex.cli_not_detected" = "Codex CLI를 찾을 수 없음";
 "codex.cli_not_detected_hint" = "Codex CLI를 설치하고 `codex`를 실행해 로그인하거나, 아래에 자격 증명을 붙여넣으세요.";
 "codex.rescan" = "다시 검색";
 "codex.test_success" = "연결 정상";

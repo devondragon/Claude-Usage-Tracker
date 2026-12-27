@@ -1045,10 +1045,8 @@
 "sponsor.slot_cta" = "Liên hệ ngay";
 
 // MARK: - Providers & Codex (v3.3.0)
-"codex.cli_not_detected" = "Không phát hiện Codex CLI";
 "codex.cli_not_detected_hint" = "Cài Codex CLI và chạy `codex` để đăng nhập, hoặc dán thông tin đăng nhập bên dưới.";
 "codex.connected" = "Đã kết nối";
-"codex.last_refresh" = "Token được làm mới %@";
 "codex.manual_remove" = "Xoá";
 "codex.manual_save" = "Lưu thông tin đăng nhập";
 "codex.manual_saved" = "Đã lưu thông tin đăng nhập thủ công";

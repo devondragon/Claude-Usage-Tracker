@@ -1059,8 +1059,6 @@
 "codex.source_manual" = "Використовуються збережені вручну облікові дані";
 "codex.signed_in_as" = "Ви ввійшли як %@";
 "codex.test_connection" = "Перевірити з'єднання";
-"codex.last_refresh" = "Токени оновлено %@";
-"codex.cli_not_detected" = "Codex CLI не виявлено";
 "codex.cli_not_detected_hint" = "Встановіть Codex CLI і виконайте `codex`, щоб увійти, або вставте облікові дані нижче.";
 "codex.rescan" = "Сканувати знову";
 "codex.test_success" = "З'єднання ОК";

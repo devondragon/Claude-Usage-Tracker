@@ -1050,8 +1050,6 @@
 "codex.source_manual" = "正在使用手动保存的凭证";
 "codex.signed_in_as" = "已登录为 %@";
 "codex.test_connection" = "测试连接";
-"codex.last_refresh" = "令牌已刷新 %@";
-"codex.cli_not_detected" = "未检测到 Codex CLI";
 "codex.cli_not_detected_hint" = "安装 Codex CLI 并运行 `codex` 登录,或在下方粘贴凭证。";
 "codex.rescan" = "重新扫描";
 "codex.test_success" = "连接正常";

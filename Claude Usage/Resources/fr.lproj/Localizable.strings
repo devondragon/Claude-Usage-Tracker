@@ -1042,8 +1042,6 @@
 "codex.source_manual" = "Identifiants enregistrés manuellement";
 "codex.signed_in_as" = "Connecté en tant que %@";
 "codex.test_connection" = "Tester la connexion";
-"codex.last_refresh" = "Jetons actualisés %@";
-"codex.cli_not_detected" = "CLI Codex non détectée";
 "codex.cli_not_detected_hint" = "Installez la CLI Codex et exécutez `codex` pour vous connecter, ou collez les identifiants ci-dessous.";
 "codex.rescan" = "Réanalyser";
 "codex.test_success" = "Connexion OK";
