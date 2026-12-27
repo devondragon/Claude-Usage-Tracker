@@ -337,9 +337,11 @@ Access profile switcher in multiple places:
 
 Profiles aren't Claude-only anymore. When creating a profile, pick **OpenAI Codex** as its provider to track your Codex rate limits in the same menu bar:
 
-- Reads your existing `~/.codex/auth.json` login (or paste credentials in Settings → Codex Account)
+- Follows your existing Codex login, whether Codex stores it in `auth.json` or in the macOS Keychain (`cli_auth_credentials_store = "keyring"`), or paste credentials in Settings → Codex Account
+- Tracks several Codex logins at once: each profile has its own Codex folder (`CODEX_HOME`), such as `~/.codex` and `~/.codex-work`
+- Keychain logins need the `codex` command installed. The app asks Codex for the limits and never reads the Keychain item, so there is no password prompt
 - Maps Codex's 5-hour and weekly rate windows onto the familiar session/weekly rows
-- Refreshes expired tokens automatically and writes them back atomically with `0600` permissions
+- Refreshes expired `auth.json` tokens automatically and writes them back atomically with `0600` permissions
 - Anthropic-only integrations (statusline, auto-start, Dynamic Island) hide themselves for Codex profiles
 
 Want another provider? The architecture is additive — see `docs/ADDING_A_PROVIDER.md`.

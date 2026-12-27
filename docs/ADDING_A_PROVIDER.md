@@ -33,6 +33,8 @@ denominator every provider has):
      env), refresh, and persistence. If tokens rotate, write refreshed tokens
      back to wherever the CLI/tool expects them (atomic temp-file + rename,
      preserve unknown JSON keys — see `CodexAuthService.writeBackToAuthFile`).
+     If only the tool itself can read its login (a keychain item that trusts one
+     binary), ask the tool for the data instead, as `CodexCLIClient` does.
    - `<Name>APIService.swift` (+ `+Types.swift`) — fetch + **tolerant** DTOs
      (per-field `try?` decoding; a new server field must never fail the whole
      response) + mapping to `ClaudeUsage`.
