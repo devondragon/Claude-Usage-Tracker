@@ -238,23 +238,23 @@ struct ClaudeBinaryLocator {
         lastShellMiss = nil
     }
 
-    /// Runs `$SHELL -lc 'command -v claude'` on a global queue so a PATH set in the
+    /// Runs `$SHELL -lc 'command -v <command>'` on a global queue so a PATH set in the
     /// user's login profile is honored without blocking the caller's actor. Takes the
     /// last output line that is an absolute path, since login profiles can print
     /// banners first.
-    nonisolated static func loginShellLookup() async -> String? {
+    nonisolated static func loginShellLookup(command: String = "claude") async -> String? {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .utility).async {
-                continuation.resume(returning: loginShellLookupBlocking())
+                continuation.resume(returning: loginShellLookupBlocking(command: command))
             }
         }
     }
 
-    nonisolated private static func loginShellLookupBlocking() -> String? {
+    nonisolated private static func loginShellLookupBlocking(command: String) -> String? {
         let shell = ProcessInfo.processInfo.environment["SHELL"].flatMap { $0.isEmpty ? nil : $0 } ?? "/bin/zsh"
         let result = ClaudeProcessRunner.runBlocking(
             executable: shell,
-            arguments: ["-lc", "command -v claude"],
+            arguments: ["-lc", "command -v \(command)"],
             environment: ProcessInfo.processInfo.environment,
             workingDirectory: FileManager.default.homeDirectoryForCurrentUser,
             timeout: shellLookupTimeout
