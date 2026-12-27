@@ -310,6 +310,21 @@ final class AutoStartSessionServiceTests: XCTestCase {
         XCTAssertEqual(service.nextOneShotDate(), tuesdaySeven)
     }
 
+    func testOpenWindowWithUnreadableResetStillSchedulesACheck() async {
+        // The placeholder date (now + 5h) is hidden from the UI but keeps driving the timer.
+        var open = ClaudeUsage.empty
+        open.sessionResetTime = monday(11)
+        open.sessionResetKnown = false
+        let runner = FakeRunner()
+        let p = profile()
+        let service = makeService(runner: runner, now: monday(10), profiles: [p]) { .live(open, hasOpenWindow: true) }
+
+        await service.checkProfile(p)
+
+        XCTAssertEqual(service.nextOneShotDate(), monday(11).addingTimeInterval(30))
+        XCTAssertEqual(runner.calls, 0)
+    }
+
     func testLoginFailureDropsRememberedResetTime() async {
         var open = ClaudeUsage.empty
         open.sessionResetTime = monday(11)
@@ -480,6 +495,8 @@ final class AutoStartSessionServiceTests: XCTestCase {
         """
         let (usage, hasOpenWindow) = try AutoStartSessionService.parseUsageResponse(Data(json.utf8))
         XCTAssertTrue(hasOpenWindow)
+        XCTAssertTrue(usage.sessionResetKnown)
+        XCTAssertTrue(usage.weeklyResetKnown)
         XCTAssertEqual(usage.sessionResetTime, ISO8601DateFormatter().date(from: "2099-11-03T02:10:00Z"))
         XCTAssertEqual(usage.weeklyResetTime, ISO8601DateFormatter().date(from: "2099-11-09T10:00:00Z"))
         XCTAssertEqual(usage.sonnetWeeklyResetTime, ISO8601DateFormatter().date(from: "2099-11-09T10:00:00Z"))
@@ -507,6 +524,8 @@ final class AutoStartSessionServiceTests: XCTestCase {
         let (usage, hasOpenWindow) = try AutoStartSessionService.parseUsageResponse(Data(json.utf8))
         XCTAssertFalse(hasOpenWindow)
         XCTAssertFalse(usage.hasNoUsageWindows)
+        XCTAssertNil(usage.knownSessionResetTime)
+        XCTAssertNotNil(usage.knownWeeklyResetTime)
     }
 
     func testOpenWindowUsesInjectedClock() throws {
@@ -519,8 +538,10 @@ final class AutoStartSessionServiceTests: XCTestCase {
 
     func testUnreadableResetsAtCountsAsOpen() throws {
         let json = #"{"five_hour": {"utilization": 0.0, "resets_at": "next tuesday"}}"#
-        let (_, hasOpenWindow) = try AutoStartSessionService.parseUsageResponse(Data(json.utf8))
+        let (usage, hasOpenWindow) = try AutoStartSessionService.parseUsageResponse(Data(json.utf8))
         XCTAssertTrue(hasOpenWindow)
+        XCTAssertNil(usage.knownSessionResetTime)
+        XCTAssertNil(usage.knownWeeklyResetTime)
     }
 
     func testPastResetsAtWithoutFractionsIsNotOpen() throws {

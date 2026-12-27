@@ -274,7 +274,7 @@ final class MenuBarIconRenderer {
         let percentage: Double
         let displayText: String
         let statusLevel: UsageStatusLevel
-        let sessionResetTime: Date?  // Only populated for session metric
+        let sessionResetTime: Date?  // Only populated for session metric, when the reset is known
     }
 
     private func getMetricData(
@@ -294,7 +294,7 @@ final class MenuBarIconRenderer {
             )
             let sessionElapsed: Double? = usePaceColoring
                 ? UsageStatusCalculator.elapsedFraction(
-                    resetTime: usage.sessionResetTime,
+                    resetTime: usage.knownSessionResetTime,
                     duration: Constants.sessionWindow,
                     showRemaining: false
                 )
@@ -309,7 +309,7 @@ final class MenuBarIconRenderer {
                 percentage: displayPercentage,
                 displayText: "\(Int(displayPercentage))%",
                 statusLevel: statusLevel,
-                sessionResetTime: usage.sessionResetTime
+                sessionResetTime: usage.knownSessionResetTime
             )
 
         case .week:
@@ -320,7 +320,7 @@ final class MenuBarIconRenderer {
             )
             let weekElapsed: Double? = usePaceColoring
                 ? UsageStatusCalculator.elapsedFraction(
-                    resetTime: usage.weeklyResetTime,
+                    resetTime: usage.knownWeeklyResetTime,
                     duration: Constants.weeklyWindow,
                     showRemaining: false
                 )
@@ -1489,10 +1489,10 @@ final class MenuBarIconRenderer {
 
         switch metricType {
         case .session:
-            resetTime = usage.sessionResetTime
+            resetTime = usage.knownSessionResetTime
             duration = Constants.sessionWindow
         case .week:
-            resetTime = usage.weeklyResetTime
+            resetTime = usage.knownWeeklyResetTime
             duration = Constants.weeklyWindow
         case .api:
             return nil

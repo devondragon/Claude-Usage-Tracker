@@ -9,6 +9,8 @@ struct ClaudeUsage: Codable, Equatable {
     var sessionResetTime: Date
 
     /// Returns 0% if the 5-hour session window has expired, otherwise the raw percentage.
+    /// Reads the stored date even when it is a placeholder: a placeholder is five hours
+    /// after the reading, and no session outlives that.
     var effectiveSessionPercentage: Double {
         sessionResetTime < Date() ? 0.0 : sessionPercentage
     }
@@ -73,6 +75,18 @@ struct ClaudeUsage: Codable, Equatable {
     /// login's rate-limit tier, since the usage response looks the same for
     /// both. False when the tier is unknown.
     var planHasNoSessionLimit: Bool = false
+
+    /// Whether `sessionResetTime` / `weeklyResetTime` came from the provider. When a
+    /// response has no readable reset (`resets_at` is null before a session starts, or
+    /// its format is unknown), those fields hold a placeholder that must not be shown,
+    /// used for pace, or compared for reset detection (upstream #391).
+    var sessionResetKnown: Bool = true
+    var weeklyResetKnown: Bool = true
+
+    /// The session reset, or nil when the provider did not report one.
+    var knownSessionResetTime: Date? { sessionResetKnown ? sessionResetTime : nil }
+    /// The weekly reset, or nil when the provider did not report one.
+    var knownWeeklyResetTime: Date? { weeklyResetKnown ? weeklyResetTime : nil }
 
     /// The response had no 5-hour block and no weekly limit at all. True for
     /// Enterprise seats even before their spend is loaded; false for idle Max
@@ -173,6 +187,15 @@ struct ClaudeUsage: Codable, Equatable {
         )
     }
 
+    /// What the UI draws for a profile with no saved usage: `empty`, with its
+    /// placeholder reset times marked as unknown.
+    static var noReading: ClaudeUsage {
+        var usage = empty
+        usage.sessionResetKnown = false
+        usage.weeklyResetKnown = false
+        return usage
+    }
+
 }
 
 /// Usage status level for color coding
@@ -207,6 +230,7 @@ extension ClaudeUsage {
         case lastUpdated, userTimezone
         case hasSessionWindow, hasWeeklyWindow, spendLimitReached, spendUpdatedAt
         case planHasNoSessionLimit
+        case sessionResetKnown, weeklyResetKnown
     }
 
     init(from decoder: Decoder) throws {
@@ -245,7 +269,9 @@ extension ClaudeUsage {
             hasWeeklyWindow: try c.decodeIfPresent(Bool.self, forKey: .hasWeeklyWindow) ?? true,
             spendLimitReached: try c.decodeIfPresent(Bool.self, forKey: .spendLimitReached) ?? false,
             spendUpdatedAt: try c.decodeIfPresent(Date.self, forKey: .spendUpdatedAt),
-            planHasNoSessionLimit: try c.decodeIfPresent(Bool.self, forKey: .planHasNoSessionLimit) ?? false
+            planHasNoSessionLimit: try c.decodeIfPresent(Bool.self, forKey: .planHasNoSessionLimit) ?? false,
+            sessionResetKnown: try c.decodeIfPresent(Bool.self, forKey: .sessionResetKnown) ?? true,
+            weeklyResetKnown: try c.decodeIfPresent(Bool.self, forKey: .weeklyResetKnown) ?? true
         )
     }
 }

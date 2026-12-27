@@ -53,6 +53,12 @@ final class AutoStartDecisionTests: XCTestCase {
         XCTAssertEqual(decide(.live(u, hasOpenWindow: true)), .skip(.windowOpen(until: u.sessionResetTime)))
     }
 
+    func testOpenWindowWithUnknownResetSkipsWithoutATime() {
+        var u = usage()
+        u.sessionResetKnown = false
+        XCTAssertEqual(decide(.live(u, hasOpenWindow: true)), .skip(.windowOpen(until: nil)))
+    }
+
     func testWeeklyAt99Pings() {
         XCTAssertEqual(decide(.live(usage(weekly: 99), hasOpenWindow: false)), .ping)
     }

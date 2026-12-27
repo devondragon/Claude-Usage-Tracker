@@ -6,7 +6,7 @@ class MenuBarManager: NSObject, ObservableObject {
     private var statusItem: NSStatusItem?  // Legacy - kept for backwards compatibility
     private var statusBarUIManager: StatusBarUIManager?
     private var refreshTimer: Timer?
-    @Published private(set) var usage: ClaudeUsage = .empty
+    @Published private(set) var usage: ClaudeUsage = .noReading
     @Published private(set) var status: ClaudeStatus = .unknown
     @Published private(set) var apiUsage: APIUsage?
     @Published private(set) var isRefreshing: Bool = false
@@ -26,8 +26,8 @@ class MenuBarManager: NSObject, ObservableObject {
     private var lastRefreshTriggerTime: Date = .distantPast
 
     // Track last known reset times for history recording
-    private var lastKnownSessionResetTime: [UUID: Date] = [:]
-    private var lastKnownWeeklyResetTime: [UUID: Date] = [:]
+    private var sessionResets = ResetTracker(resetTime: \.knownSessionResetTime)
+    private var weeklyResets = ResetTracker(resetTime: \.knownWeeklyResetTime)
     private var lastKnownAPIResetTime: [UUID: Date] = [:]
 
     // Track if a reset was just recorded to prevent duplicate periodic snapshots
@@ -171,7 +171,7 @@ class MenuBarManager: NSObject, ObservableObject {
                 }
             } else {
                 // No credentials anywhere - clear any old usage data and show default logo
-                usage = .empty
+                usage = .noReading
                 apiUsage = nil
                 LoggingService.shared.log("MenuBarManager: No credentials available (profile or system keychain), showing default logo")
             }
@@ -300,16 +300,16 @@ class MenuBarManager: NSObject, ObservableObject {
         statusBarUIManager = nil
 
         // Clean up history tracking dictionaries to prevent memory leaks
-        lastKnownSessionResetTime.removeAll()
-        lastKnownWeeklyResetTime.removeAll()
+        sessionResets.forgetAll()
+        weeklyResets.forgetAll()
         lastKnownAPIResetTime.removeAll()
         resetJustRecorded.removeAll()
     }
 
     /// Cleans up tracking data for a specific profile (called when profile is deleted)
     func cleanupProfile(_ profileId: UUID) {
-        lastKnownSessionResetTime.removeValue(forKey: profileId)
-        lastKnownWeeklyResetTime.removeValue(forKey: profileId)
+        sessionResets.forget(profileId)
+        weeklyResets.forget(profileId)
         lastKnownAPIResetTime.removeValue(forKey: profileId)
         resetJustRecorded.removeValue(forKey: profileId)
         autoSwitchedProfileIds.remove(profileId)
@@ -375,7 +375,7 @@ class MenuBarManager: NSObject, ObservableObject {
             if let savedUsage = profile.claudeUsage {
                 self.usage = savedUsage
             } else {
-                self.usage = .empty
+                self.usage = .noReading
             }
 
             if let savedAPIUsage = profile.apiUsage {
@@ -555,7 +555,7 @@ class MenuBarManager: NSObject, ObservableObject {
            let profile = profileManager.profiles.first(where: { $0.id == profileId }) {
             // Set the clicked profile data
             clickedProfileId = profileId
-            clickedProfileUsage = profile.claudeUsage ?? .empty
+            clickedProfileUsage = profile.claudeUsage ?? .noReading
             clickedProfileAPIUsage = profile.apiUsage
             LoggingService.shared.log("Multi-profile popover: showing data for '\(profile.name)'")
         } else {
@@ -856,9 +856,9 @@ class MenuBarManager: NSObject, ObservableObject {
     /// Clears the old login's numbers, and the state that would otherwise compare them
     /// with the new login's: reset detection and the session-reset notification.
     private func discardShownUsage(for profile: Profile) {
-        usage = .empty
-        lastKnownSessionResetTime.removeValue(forKey: profile.id)
-        lastKnownWeeklyResetTime.removeValue(forKey: profile.id)
+        usage = .noReading
+        sessionResets.forget(profile.id)
+        weeklyResets.forget(profile.id)
         resetJustRecorded.removeValue(forKey: profile.id)
         NotificationManager.shared.clearNotificationsForProfile(profile.name)
     }
@@ -1560,43 +1560,27 @@ class MenuBarManager: NSObject, ObservableObject {
         guard !newUsage.hasNoUsageWindows else { return }
         // Nor do plans without a 5-hour limit (Ultra, Codex Pro).
         guard !newUsage.planHasNoSessionLimit else {
-            lastKnownSessionResetTime.removeValue(forKey: profileId)
+            sessionResets.forget(profileId)
             return
         }
-        let lastKnown = lastKnownSessionResetTime[profileId]
-        let newResetTime = newUsage.sessionResetTime
+        guard let ended = sessionResets.observe(newUsage, previousUsage: previousUsage, for: profileId) else { return }
 
-        // First time seeing this profile - just record the reset time
-        if lastKnown == nil {
-            lastKnownSessionResetTime[profileId] = newResetTime
-            return
+        // Reset detected! Record a snapshot of the last reading before it
+        LoggingService.shared.log("History: Session reset detected for profile \(profileId.uuidString.prefix(8)). Ended: \(ended.resetTime)")
+        let provider = profileManager.profiles.first(where: { $0.id == profileId })?.provider ?? .anthropic
+        Task { @MainActor in
+            UsageHistoryService.shared.recordSessionReset(
+                for: profileId,
+                previousUsage: ended.usage,
+                resetTime: ended.resetTime,
+                provider: provider
+            )
         }
 
-        // Check if reset time moved beyond API jitter (indicates a reset occurred).
-        // Compare in both directions to handle clock changes and backward time jumps.
-        if ResetDetection.isReset(from: lastKnown!, to: newResetTime) {
-            // Reset detected! Record snapshot of the previous usage
-            LoggingService.shared.log("History: Session reset detected for profile \(profileId.uuidString.prefix(8)). Old: \(lastKnown!), New: \(newResetTime)")
-            if let prevUsage = previousUsage {
-                let provider = profileManager.profiles.first(where: { $0.id == profileId })?.provider ?? .anthropic
-                Task { @MainActor in
-                    UsageHistoryService.shared.recordSessionReset(
-                        for: profileId,
-                        previousUsage: prevUsage,
-                        resetTime: prevUsage.sessionResetTime,
-                        provider: provider
-                    )
-                }
-            }
-
-            // Mark that session reset was just recorded to prevent duplicate periodic snapshot
-            var flags = resetJustRecorded[profileId] ?? (session: false, weekly: false)
-            flags.session = true
-            resetJustRecorded[profileId] = flags
-        }
-
-        // Update the last known reset time
-        lastKnownSessionResetTime[profileId] = newResetTime
+        // Mark that session reset was just recorded to prevent duplicate periodic snapshot
+        var flags = resetJustRecorded[profileId] ?? (session: false, weekly: false)
+        flags.session = true
+        resetJustRecorded[profileId] = flags
     }
 
     /// Checks if a weekly reset occurred and records a snapshot if so
@@ -1606,41 +1590,24 @@ class MenuBarManager: NSObject, ObservableObject {
         newUsage: ClaudeUsage
     ) {
         guard !newUsage.hasNoUsageWindows else { return }
-        let lastKnown = lastKnownWeeklyResetTime[profileId]
-        let newResetTime = newUsage.weeklyResetTime
+        guard let ended = weeklyResets.observe(newUsage, previousUsage: previousUsage, for: profileId) else { return }
 
-        // First time seeing this profile - just record the reset time
-        if lastKnown == nil {
-            lastKnownWeeklyResetTime[profileId] = newResetTime
-            LoggingService.shared.log("History: Initial weekly reset time for profile \(profileId.uuidString.prefix(8)): \(newResetTime)")
-            return
+        // Reset detected! Record a snapshot of the last reading before it
+        LoggingService.shared.log("History: Weekly reset detected for profile \(profileId.uuidString.prefix(8)). Ended: \(ended.resetTime)")
+        let provider = profileManager.profiles.first(where: { $0.id == profileId })?.provider ?? .anthropic
+        Task { @MainActor in
+            UsageHistoryService.shared.recordWeeklyReset(
+                for: profileId,
+                previousUsage: ended.usage,
+                resetTime: ended.resetTime,
+                provider: provider
+            )
         }
 
-        // Check if reset time moved beyond API jitter (indicates a reset occurred).
-        // Compare in both directions to handle clock changes and backward time jumps.
-        if ResetDetection.isReset(from: lastKnown!, to: newResetTime) {
-            // Reset detected! Record snapshot of the previous usage
-            LoggingService.shared.log("History: Weekly reset detected for profile \(profileId.uuidString.prefix(8)). Old: \(lastKnown!), New: \(newResetTime)")
-            if let prevUsage = previousUsage {
-                let provider = profileManager.profiles.first(where: { $0.id == profileId })?.provider ?? .anthropic
-                Task { @MainActor in
-                    UsageHistoryService.shared.recordWeeklyReset(
-                        for: profileId,
-                        previousUsage: prevUsage,
-                        resetTime: prevUsage.weeklyResetTime,
-                        provider: provider
-                    )
-                }
-            }
-
-            // Mark that weekly reset was just recorded to prevent duplicate periodic snapshot
-            var flags = resetJustRecorded[profileId] ?? (session: false, weekly: false)
-            flags.weekly = true
-            resetJustRecorded[profileId] = flags
-        }
-
-        // Update the last known reset time
-        lastKnownWeeklyResetTime[profileId] = newResetTime
+        // Mark that weekly reset was just recorded to prevent duplicate periodic snapshot
+        var flags = resetJustRecorded[profileId] ?? (session: false, weekly: false)
+        flags.weekly = true
+        resetJustRecorded[profileId] = flags
     }
 
     /// Checks if a billing cycle reset occurred and records a snapshot if so

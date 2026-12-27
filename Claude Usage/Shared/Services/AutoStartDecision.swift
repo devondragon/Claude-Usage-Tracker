@@ -54,7 +54,7 @@ enum AutoStartDecision {
         case .live(let usage, let hasOpenWindow):
             if usage.hasNoUsageWindows { return .skip(.noUsageWindows) }
             if usage.planHasNoSessionLimit { return .skip(.noSessionLimit) }
-            if hasOpenWindow { return .skip(.windowOpen(until: usage.sessionResetTime)) }
+            if hasOpenWindow { return .skip(.windowOpen(until: usage.knownSessionResetTime)) }
             if usage.weeklyPercentage >= 100 { return .skip(.weeklyLimitReached) }
         case .tokenExpired:
             break

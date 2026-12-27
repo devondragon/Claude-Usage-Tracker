@@ -146,7 +146,7 @@ class NotificationManager: NotificationServiceProtocol {
                     profileName: profileName,
                     type: .sessionReset,
                     percentage: sessionPercentage,
-                    resetTime: usage.sessionResetTime,
+                    resetTime: usage.knownSessionResetTime,
                     soundName: settings.soundName
                 )
 
@@ -220,7 +220,7 @@ class NotificationManager: NotificationServiceProtocol {
         case 90..<95: type = .sessionWarning
         default: type = .sessionInfo
         }
-        return ThresholdAlert(type: type, threshold: threshold, percentage: sessionPercentage, resetTime: usage.sessionResetTime, periodKey: nil)
+        return ThresholdAlert(type: type, threshold: threshold, percentage: sessionPercentage, resetTime: usage.knownSessionResetTime, periodKey: nil)
     }
 
     /// Checks usage and sends appropriate alerts (legacy, for backwards compatibility)
@@ -477,7 +477,13 @@ extension NotificationManager {
             }
         }
 
+        /// The alert text. The reset sentence comes last, so without a reset time the
+        /// text would end in a stray space.
         func message(percentage: Double, resetTime: Date?) -> String {
+            messageText(percentage: percentage, resetTime: resetTime).trimmingCharacters(in: .whitespaces)
+        }
+
+        private func messageText(percentage: Double, resetTime: Date?) -> String {
             let percentStr = String(format: "%.1f%%", percentage)
             let resetStr = resetTime.map { "Resets \(FormatterHelper.timeUntilReset(from: $0))" } ?? ""
 

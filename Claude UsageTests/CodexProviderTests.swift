@@ -342,9 +342,8 @@ final class CodexProviderTests: XCTestCase {
     }
 
     func testMapToUsageMissingResetAtReusesPreviousResetTimes() throws {
-        // Without reset_at, a now-relative fallback would change every fetch
-        // and MenuBarManager's reset detection would record a bogus reset per
-        // refresh. The previous usage's future reset times must be reused.
+        // Without reset_at, a reset time Codex reported earlier still holds
+        // until it passes.
         let response = try decodeResponse("""
         {"rate_limit": {
             "primary_window": {"used_percent": 10, "limit_window_seconds": 18000},
@@ -358,6 +357,8 @@ final class CodexProviderTests: XCTestCase {
         let usage = CodexAPIService.mapToUsage(response, previous: previous)
         XCTAssertEqual(usage.sessionResetTime, previous.sessionResetTime)
         XCTAssertEqual(usage.weeklyResetTime, previous.weeklyResetTime)
+        XCTAssertTrue(usage.sessionResetKnown)
+        XCTAssertTrue(usage.weeklyResetKnown)
     }
 
     func testMapToUsageMissingResetAtIgnoresExpiredPreviousResetTimes() throws {
@@ -369,6 +370,23 @@ final class CodexProviderTests: XCTestCase {
 
         let usage = CodexAPIService.mapToUsage(response, previous: previous)
         XCTAssertGreaterThan(usage.sessionResetTime, Date(), "an elapsed previous reset must not be carried forward")
+        XCTAssertNil(usage.knownSessionResetTime, "the replacement date is a placeholder")
+    }
+
+    func testMapToUsageMissingResetAtIsUnknownAndIsNotCarriedForward() throws {
+        let response = try decodeResponse("""
+        {"rate_limit": {
+            "primary_window": {"used_percent": 10, "limit_window_seconds": 18000},
+            "secondary_window": {"used_percent": 5, "limit_window_seconds": 604800}
+        }}
+        """)
+        let first = CodexAPIService.mapToUsage(response)
+        let second = CodexAPIService.mapToUsage(response, previous: first)
+        for usage in [first, second] {
+            XCTAssertNil(usage.knownSessionResetTime)
+            XCTAssertNil(usage.knownWeeklyResetTime)
+            XCTAssertEqual(usage.sessionPercentage, 10)
+        }
     }
 
     // MARK: - config.toml base URL

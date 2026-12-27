@@ -331,13 +331,73 @@ enum ResetDetection {
     static let tolerance: TimeInterval = 5 * 60
 
     /// A reset also requires the previous reset time to have passed (with the same
-    /// 1 min slack as `UsageSnapshot.isValid`). When the API returns no `resets_at`
-    /// for an idle session, the parsers substitute "now + 5h", which moves by the
-    /// refresh interval (up to 300 s) on every poll and could exceed `tolerance`.
-    /// A snapshot recorded against a reset time still in the future would be
-    /// invalid and pruned anyway, so skipping it loses nothing.
+    /// 1 min slack as `UsageSnapshot.isValid`). A snapshot recorded against a reset
+    /// time still in the future would be invalid and pruned anyway, so skipping it
+    /// loses nothing. Placeholder reset times never get here (see `ResetTracker`).
     static func isReset(from previous: Date, to new: Date, now: Date = Date()) -> Bool {
         guard previous <= now.addingTimeInterval(60) else { return false }
         return abs(new.timeIntervalSince(previous)) > tolerance
+    }
+}
+
+/// Finds the resets of one usage window (session or weekly) across refreshes, per profile.
+///
+/// A reading whose reset is unknown never replaces the last known one. Once that known
+/// reset has passed, its window is over whatever the new reading says, so the reset is
+/// reported right then (an idle session has no `resets_at`) and only once: the next
+/// session's reset time does not report it again.
+struct ResetTracker {
+    /// A window that ended: its reset time and the last reading taken inside it.
+    struct EndedWindow: Equatable {
+        let resetTime: Date
+        let usage: ClaudeUsage
+    }
+
+    private struct Entry {
+        var window: EndedWindow
+        var isReported = false
+    }
+
+    private let resetTime: KeyPath<ClaudeUsage, Date?>
+    private var entries: [UUID: Entry] = [:]
+
+    init(resetTime: KeyPath<ClaudeUsage, Date?>) {
+        self.resetTime = resetTime
+    }
+
+    /// Takes the newest reading and returns the window it shows to have ended, if any.
+    /// A nil `previousUsage` means the profile has no saved reading (first fetch, or a
+    /// changed login), so there is nothing to compare with.
+    mutating func observe(
+        _ newUsage: ClaudeUsage,
+        previousUsage: ClaudeUsage?,
+        for profileId: UUID,
+        now: Date = Date()
+    ) -> EndedWindow? {
+        if previousUsage == nil { entries[profileId] = nil }
+        let last = entries[profileId]
+
+        guard let newReset = newUsage[keyPath: resetTime] else {
+            guard let last, !last.isReported, last.window.resetTime <= now else { return nil }
+            entries[profileId]?.isReported = true
+            return last.window
+        }
+
+        let isReset = last.map { ResetDetection.isReset(from: $0.window.resetTime, to: newReset, now: now) } ?? false
+        entries[profileId] = Entry(
+            window: EndedWindow(resetTime: newReset, usage: newUsage),
+            // The same window seen again after it was reported stays reported.
+            isReported: !isReset && last?.isReported == true
+        )
+        guard isReset, let last, !last.isReported else { return nil }
+        return last.window
+    }
+
+    mutating func forget(_ profileId: UUID) {
+        entries[profileId] = nil
+    }
+
+    mutating func forgetAll() {
+        entries.removeAll()
     }
 }

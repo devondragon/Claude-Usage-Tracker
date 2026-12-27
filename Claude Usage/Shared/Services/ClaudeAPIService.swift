@@ -695,7 +695,7 @@ class ClaudeAPIService: APIServiceProtocol {
                 )
             }
 
-            return parseUsageFromRateLimitHeaders(httpResponse)
+            return Self.parseUsageFromRateLimitHeaders(httpResponse)
 
         case .consoleAPISession:
             // Console API is for billing/credits only, not usage data
@@ -862,9 +862,9 @@ class ClaudeAPIService: APIServiceProtocol {
             // resets_at arrives both with fractional seconds
             // ("2026-11-03T02:10:00.133519+00:00") and without
             // ("2026-12-23T09:00:00+00:00"). A formatter accepts only one form, so
-            // try both; a miss here falls back to next Monday 12:59 local and puts
-            // the weekly time marker days off. The formatters are built once per
-            // response because ISO8601DateFormatter construction is expensive.
+            // try both; after a miss the reset time is unknown and the UI shows none.
+            // The formatters are built once per response because ISO8601DateFormatter
+            // construction is expensive.
             let fractionalFormatter = ISO8601DateFormatter()
             fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             let plainFormatter = ISO8601DateFormatter()
@@ -875,25 +875,30 @@ class ClaudeAPIService: APIServiceProtocol {
 
             // Extract session usage (five_hour)
             var sessionPercentage = 0.0
+            // The reset stays a placeholder, flagged as unknown, until one is read.
             var sessionResetTime = Date().addingTimeInterval(5 * 3600)
+            var sessionResetKnown = false
             if let fiveHour = json["five_hour"] as? [String: Any] {
                 if let utilization = fiveHour["utilization"] {
                     sessionPercentage = parseUtilization(utilization)
                 }
-                if let resetsAt = fiveHour["resets_at"] as? String {
-                    sessionResetTime = parseResetTime(resetsAt) ?? sessionResetTime
+                if let resetsAt = fiveHour["resets_at"] as? String, let parsed = parseResetTime(resetsAt) {
+                    sessionResetTime = parsed
+                    sessionResetKnown = true
                 }
             }
 
             // Extract weekly usage (seven_day)
             var weeklyPercentage = 0.0
             var weeklyResetTime = Date().nextMonday1259pm()
+            var weeklyResetKnown = false
             if let sevenDay = json["seven_day"] as? [String: Any] {
                 if let utilization = sevenDay["utilization"] {
                     weeklyPercentage = parseUtilization(utilization)
                 }
-                if let resetsAt = sevenDay["resets_at"] as? String {
-                    weeklyResetTime = parseResetTime(resetsAt) ?? weeklyResetTime
+                if let resetsAt = sevenDay["resets_at"] as? String, let parsed = parseResetTime(resetsAt) {
+                    weeklyResetTime = parsed
+                    weeklyResetKnown = true
                 }
             }
 
@@ -1025,6 +1030,8 @@ class ClaudeAPIService: APIServiceProtocol {
             usage.hasSessionWindow = json["five_hour"] is [String: Any]
             usage.hasWeeklyWindow = json["seven_day"] is [String: Any]
                 || ((json["limits"] as? [Any])?.isEmpty == false)
+            usage.sessionResetKnown = sessionResetKnown
+            usage.weeklyResetKnown = weeklyResetKnown
 
             if let spend = Self.parseSpend(from: json) {
                 usage.costUsed = spend.usedCents
@@ -1058,7 +1065,7 @@ class ClaudeAPIService: APIServiceProtocol {
     /// Parses usage data from Messages API rate limit response headers.
     /// Headers use format: anthropic-ratelimit-unified-{window}-{field}
     /// Utilization values are 0.0-1.0 (converted to 0-100 percentage).
-    private func parseUsageFromRateLimitHeaders(_ response: HTTPURLResponse) -> ClaudeUsage {
+    static func parseUsageFromRateLimitHeaders(_ response: HTTPURLResponse) -> ClaudeUsage {
         func headerDouble(_ name: String) -> Double? {
             if let value = response.value(forHTTPHeaderField: name) {
                 return Double(value)
@@ -1095,7 +1102,7 @@ class ClaudeAPIService: APIServiceProtocol {
 
         LoggingService.shared.log("ClaudeAPIService: Parsed usage from headers - session: \(String(format: "%.1f", sessionPercentage))%, weekly: \(String(format: "%.1f", weeklyPercentage))%")
 
-        return ClaudeUsage(
+        var usage = ClaudeUsage(
             sessionTokensUsed: 0,
             sessionLimit: 0,
             sessionPercentage: sessionPercentage,
@@ -1123,6 +1130,9 @@ class ClaudeAPIService: APIServiceProtocol {
             lastUpdated: Date(),
             userTimezone: .current
         )
+        usage.sessionResetKnown = sessionResetTimestamp > 0
+        usage.weeklyResetKnown = weeklyResetTimestamp > 0
+        return usage
     }
 
     // MARK: - Parsing Helpers

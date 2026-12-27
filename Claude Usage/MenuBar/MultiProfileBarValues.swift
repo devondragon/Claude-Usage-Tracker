@@ -14,6 +14,7 @@ import Foundation
 struct MultiProfileBarValues: Equatable {
     /// Used percentage for the first bar (session, weekly, or spend).
     let primaryUsed: Double
+    /// Share of the period elapsed, or nil when the provider reported no reset time.
     let primaryElapsed: Double?
     /// Used percentage for the second bar, or nil when there is none.
     let secondaryUsed: Double?
@@ -56,7 +57,7 @@ struct MultiProfileBarValues: Equatable {
         }
 
         let weekElapsed = UsageStatusCalculator.elapsedFraction(
-            resetTime: usage.weeklyResetTime,
+            resetTime: usage.knownWeeklyResetTime,
             duration: Constants.weeklyWindow,
             showRemaining: false
         )
@@ -74,7 +75,7 @@ struct MultiProfileBarValues: Equatable {
         }
 
         let sessionElapsed = UsageStatusCalculator.elapsedFraction(
-            resetTime: usage.sessionResetTime,
+            resetTime: usage.knownSessionResetTime,
             duration: Constants.sessionWindow,
             showRemaining: false
         )
