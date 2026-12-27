@@ -1204,7 +1204,7 @@ struct CodexSetupView: View {
         }
         .frame(width: 580, height: 680)
         .onAppear {
-            detected = try? CodexAuthService.shared.loadFromAuthFile()
+            detected = try? CodexAuthService.shared.loadFromAuthFile(in: .defaultHome())
         }
     }
 

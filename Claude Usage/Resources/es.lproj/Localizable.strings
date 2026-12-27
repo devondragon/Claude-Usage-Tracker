@@ -1043,14 +1043,9 @@
 "codex.connected" = "Conectado";
 "codex.not_connected" = "No conectado";
 "codex.source_manual" = "Usando credenciales guardadas manualmente";
-"codex.source_authfile" = "Leyendo desde la CLI de Codex (auth.json)";
 "codex.signed_in_as" = "Sesión iniciada como %@";
 "codex.test_connection" = "Probar conexión";
-"codex.cli_detection_title" = "CLI de Codex";
-"codex.cli_detection_subtitle" = "Las credenciales se leen de ~/.codex/auth.json";
-"codex.cli_detected" = "CLI de Codex detectada";
 "codex.last_refresh" = "Tokens actualizados %@";
-"codex.live_read_note" = "Las credenciales se leen en vivo desde auth.json: inicia o cierra sesión con la CLI de Codex y este perfil se actualiza automáticamente.";
 "codex.cli_not_detected" = "CLI de Codex no detectada";
 "codex.cli_not_detected_hint" = "Instala la CLI de Codex y ejecuta `codex` para iniciar sesión, o pega las credenciales abajo.";
 "codex.rescan" = "Reescanear";
@@ -1061,6 +1056,12 @@
 "codex.manual_saved" = "Credenciales manuales guardadas";
 "codex.manual_remove" = "Eliminar";
 "codex.manual_save" = "Guardar credenciales";
+"codex.folder_title" = "Carpeta de Codex";
+"codex.folder_subtitle" = "Cada carpeta contiene una sesión de Codex. Elige la que sigue este perfil.";
+"codex.folder_choose" = "Elegir…";
+"codex.not_signed_in" = "Sin sesión iniciada";
+"codex.source_cli" = "Leyendo desde la CLI de Codex";
+"codex.live_read_note" = "Inicia o cierra sesión con la CLI de Codex y este perfil se actualiza automáticamente.";
 "setup.choose_provider.subtitle" = "¿Qué servicio quieres rastrear?";
 "setup.choose_provider.anthropic_hint" = "Uso de Claude.ai, Claude Code y Console";
 "setup.choose_provider.codex_hint" = "Límites de uso de la CLI de OpenAI Codex";
@@ -1080,6 +1081,9 @@
 "error.codex_auth_refresh_failed" = "No se pudo renovar la sesión de Codex";
 "error.codex_invalid_response" = "Respuesta inesperada de la API de uso de Codex";
 "error.codex_server_error" = "La API de uso de Codex devolvió un error";
+"error.codex_cli_not_found" = "No se encontró la CLI de Codex";
+"error.codex_cli_not_found.suggestion" = "Instala la CLI de Codex o pega las credenciales en Ajustes";
+"error.codex_cli_failed" = "La CLI de Codex no devolvió datos de uso";
 
 // MARK: - Terminal Launcher
 "launcher.title" = "Lanzador de terminal";

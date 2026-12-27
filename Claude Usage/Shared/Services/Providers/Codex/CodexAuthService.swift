@@ -4,8 +4,9 @@
 //
 //  Created by Claude Code on 2026-07-15.
 //
-//  Reads (and refreshes) the OpenAI Codex CLI's OAuth credentials from
-//  `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`). Parsing, refresh, and
+//  Reads (and refreshes) the OpenAI Codex CLI's OAuth credentials from the
+//  `auth.json` in a Codex folder. Folders whose login is in the keychain go
+//  through `CodexCLIClient` instead. Parsing, refresh, and
 //  write-back behavior mirrors the Codex CLI itself, as implemented by the
 //  MIT-licensed CodexBar project (github.com/steipete/codexbar).
 //
@@ -63,30 +64,10 @@ final class CodexAuthService {
 
     private init() {}
 
-    // MARK: - auth.json location
-
-    /// `$CODEX_HOME/auth.json` when CODEX_HOME is set and non-empty,
-    /// otherwise `~/.codex/auth.json`.
-    func authFileURL(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        codexHomeURL(env: env).appendingPathComponent("auth.json")
-    }
-
-    func codexHomeURL(env: [String: String] = ProcessInfo.processInfo.environment) -> URL {
-        let codexHome = env["CODEX_HOME"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let codexHome, !codexHome.isEmpty {
-            return URL(fileURLWithPath: (codexHome as NSString).expandingTildeInPath)
-        }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
-    }
-
-    func authFileExists() -> Bool {
-        FileManager.default.fileExists(atPath: authFileURL().path)
-    }
-
     // MARK: - Loading
 
     /// Loads credentials for a profile: a manually pasted JSON blob wins,
-    /// otherwise the live auth.json file is read.
+    /// otherwise the auth.json in the profile's Codex folder is read.
     func loadCredentials(for profile: Profile) throws -> CodexCredentials {
         if let manualJSON = profile.codexCredentialsJSON {
             guard let credentials = Self.parse(Data(manualJSON.utf8)) else {
@@ -100,11 +81,11 @@ final class CodexAuthService {
             }
             return credentials
         }
-        return try loadFromAuthFile()
+        return try loadFromAuthFile(in: CodexHome.home(for: profile))
     }
 
-    func loadFromAuthFile() throws -> CodexCredentials {
-        let url = authFileURL()
+    func loadFromAuthFile(in home: CodexHome) throws -> CodexCredentials {
+        let url = home.authFileURL
         guard FileManager.default.fileExists(atPath: url.path),
               let data = try? Data(contentsOf: url),
               let credentials = Self.parse(data) else {
@@ -310,7 +291,7 @@ final class CodexAuthService {
         } else {
             // File-based profile: write back to auth.json like the Codex CLI does.
             do {
-                try writeBackToAuthFile(credentials)
+                try writeBackToAuthFile(credentials, in: CodexHome.home(for: profile))
             } catch {
                 LoggingService.shared.logError("Codex: failed to write refreshed tokens to auth.json (non-fatal)", error: error)
             }
@@ -320,8 +301,8 @@ final class CodexAuthService {
     /// Atomic write-back preserving unknown top-level keys: stage to a
     /// same-directory temp file with 0600 permissions, then rename over
     /// auth.json (matching the Codex CLI / CodexBar discipline).
-    func writeBackToAuthFile(_ credentials: CodexCredentials) throws {
-        let url = authFileURL()
+    func writeBackToAuthFile(_ credentials: CodexCredentials, in home: CodexHome) throws {
+        let url = home.authFileURL
         let existingData = try? Data(contentsOf: url)
         guard let serialized = Self.serializeAuthJSON(credentials, mergingInto: existingData.flatMap { String(data: $0, encoding: .utf8) }) else {
             throw AppError(code: .storageEncodingFailed, message: "Failed to serialize Codex credentials", isRecoverable: false)

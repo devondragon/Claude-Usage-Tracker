@@ -1054,14 +1054,9 @@
 "codex.connected" = "Bağlı";
 "codex.not_connected" = "Bağlı değil";
 "codex.source_manual" = "Elle kaydedilen kimlik bilgileri kullanılıyor";
-"codex.source_authfile" = "Codex CLI'dan okunuyor (auth.json)";
 "codex.signed_in_as" = "%@ olarak oturum açıldı";
 "codex.test_connection" = "Bağlantıyı Test Et";
-"codex.cli_detection_title" = "Codex CLI";
-"codex.cli_detection_subtitle" = "Kimlik bilgileri ~/.codex/auth.json dosyasından okunur";
-"codex.cli_detected" = "Codex CLI algılandı";
 "codex.last_refresh" = "Belirteçler yenilendi %@";
-"codex.live_read_note" = "Kimlik bilgileri auth.json dosyasından canlı okunur — Codex CLI ile oturum açın veya kapatın, bu profil otomatik olarak takip eder.";
 "codex.cli_not_detected" = "Codex CLI algılanmadı";
 "codex.cli_not_detected_hint" = "Codex CLI'ı kurun ve oturum açmak için `codex` çalıştırın veya kimlik bilgilerini aşağıya yapıştırın.";
 "codex.rescan" = "Yeniden Tara";
@@ -1072,6 +1067,12 @@
 "codex.manual_saved" = "Elle girilen kimlik bilgileri kaydedildi";
 "codex.manual_remove" = "Kaldır";
 "codex.manual_save" = "Kimlik Bilgilerini Kaydet";
+"codex.folder_title" = "Codex Klasörü";
+"codex.folder_subtitle" = "Her klasör bir Codex oturumu içerir. Bu profilin izleyeceği klasörü seçin.";
+"codex.folder_choose" = "Seç…";
+"codex.not_signed_in" = "Oturum açılmadı";
+"codex.source_cli" = "Codex CLI'dan okunuyor";
+"codex.live_read_note" = "Codex CLI ile oturum açın veya kapatın, bu profil otomatik olarak takip eder.";
 "setup.choose_provider.subtitle" = "Hangi hizmeti izlemek istiyorsunuz?";
 "setup.choose_provider.anthropic_hint" = "Claude.ai, Claude Code ve Console kullanımı";
 "setup.choose_provider.codex_hint" = "OpenAI Codex CLI kullanım limitleri";
@@ -1091,6 +1092,9 @@
 "error.codex_auth_refresh_failed" = "Codex oturumu yenilenemedi";
 "error.codex_invalid_response" = "Codex kullanım API'sinden beklenmeyen yanıt";
 "error.codex_server_error" = "Codex kullanım API'si hata döndürdü";
+"error.codex_cli_not_found" = "Codex CLI bulunamadı";
+"error.codex_cli_not_found.suggestion" = "Codex CLI'ı kurun veya Ayarlar'da kimlik bilgilerini yapıştırın";
+"error.codex_cli_failed" = "Codex CLI kullanım verisi döndürmedi";
 
 // MARK: - Terminal Launcher
 "launcher.title" = "Terminal Başlatıcı";

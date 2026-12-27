@@ -229,7 +229,7 @@ struct CodexAccountView: View {
     // MARK: - Actions
 
     private func refreshDetection() {
-        detectedCredentials = try? CodexAuthService.shared.loadFromAuthFile()
+        detectedCredentials = try? CodexAuthService.shared.loadFromAuthFile(in: .defaultHome())
     }
 
     private func saveManualCredentials(_ json: String?, for profile: Profile) {

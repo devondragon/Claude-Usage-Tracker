@@ -1071,14 +1071,9 @@
 "codex.connected" = "연결됨";
 "codex.not_connected" = "연결되지 않음";
 "codex.source_manual" = "수동으로 저장한 자격 증명 사용 중";
-"codex.source_authfile" = "Codex CLI(auth.json)에서 읽는 중";
 "codex.signed_in_as" = "%@(으)로 로그인됨";
 "codex.test_connection" = "연결 테스트";
-"codex.cli_detection_title" = "Codex CLI";
-"codex.cli_detection_subtitle" = "자격 증명은 ~/.codex/auth.json에서 읽어옵니다";
-"codex.cli_detected" = "Codex CLI 감지됨";
 "codex.last_refresh" = "토큰 갱신: %@";
-"codex.live_read_note" = "자격 증명은 auth.json에서 실시간으로 읽어옵니다. Codex CLI로 로그인하거나 로그아웃하면 이 프로필도 자동으로 따라갑니다.";
 "codex.cli_not_detected" = "Codex CLI를 찾을 수 없음";
 "codex.cli_not_detected_hint" = "Codex CLI를 설치하고 `codex`를 실행해 로그인하거나, 아래에 자격 증명을 붙여넣으세요.";
 "codex.rescan" = "다시 검색";
@@ -1089,6 +1084,12 @@
 "codex.manual_saved" = "수동 자격 증명이 저장됨";
 "codex.manual_remove" = "제거";
 "codex.manual_save" = "자격 증명 저장";
+"codex.folder_title" = "Codex 폴더";
+"codex.folder_subtitle" = "각 폴더에는 하나의 Codex 로그인이 저장됩니다. 이 프로필이 추적할 폴더를 선택하세요.";
+"codex.folder_choose" = "선택…";
+"codex.not_signed_in" = "로그인하지 않음";
+"codex.source_cli" = "Codex CLI에서 읽는 중";
+"codex.live_read_note" = "Codex CLI로 로그인하거나 로그아웃하면 이 프로필도 자동으로 따라갑니다.";
 "setup.choose_provider.subtitle" = "어떤 서비스를 추적할까요?";
 "setup.choose_provider.anthropic_hint" = "Claude.ai, Claude Code 및 Console 사용량";
 "setup.choose_provider.codex_hint" = "OpenAI Codex CLI 사용 한도";
@@ -1108,6 +1109,9 @@
 "error.codex_auth_refresh_failed" = "Codex 로그인을 갱신하지 못했습니다";
 "error.codex_invalid_response" = "Codex 사용량 API의 예기치 않은 응답";
 "error.codex_server_error" = "Codex 사용량 API가 오류를 반환했습니다";
+"error.codex_cli_not_found" = "Codex CLI를 찾을 수 없음";
+"error.codex_cli_not_found.suggestion" = "Codex CLI를 설치하거나 설정에서 자격 증명을 붙여넣으세요";
+"error.codex_cli_failed" = "Codex CLI가 사용량 데이터를 반환하지 않았습니다";
 
 // MARK: - Terminal Launcher
 "launcher.title" = "터미널 런처";

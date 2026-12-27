@@ -1062,14 +1062,9 @@
 "codex.connected" = "接続済み";
 "codex.not_connected" = "未接続";
 "codex.source_manual" = "手動で保存した認証情報を使用中";
-"codex.source_authfile" = "Codex CLI(auth.json)から読み取り中";
 "codex.signed_in_as" = "%@ としてサインイン中";
 "codex.test_connection" = "接続テスト";
-"codex.cli_detection_title" = "Codex CLI";
-"codex.cli_detection_subtitle" = "認証情報は ~/.codex/auth.json から読み取られます";
-"codex.cli_detected" = "Codex CLIを検出しました";
 "codex.last_refresh" = "トークン更新: %@";
-"codex.live_read_note" = "認証情報はauth.jsonからリアルタイムで読み取られます。Codex CLIでサインイン/サインアウトすると、このプロファイルも自動的に追従します。";
 "codex.cli_not_detected" = "Codex CLIが見つかりません";
 "codex.cli_not_detected_hint" = "Codex CLIをインストールして `codex` を実行しサインインするか、下に認証情報を貼り付けてください。";
 "codex.rescan" = "再スキャン";
@@ -1080,6 +1075,12 @@
 "codex.manual_saved" = "手動認証情報を保存しました";
 "codex.manual_remove" = "削除";
 "codex.manual_save" = "認証情報を保存";
+"codex.folder_title" = "Codexフォルダ";
+"codex.folder_subtitle" = "各フォルダには1つのCodexログインが保存されています。このプロファイルで追跡するフォルダを選択してください。";
+"codex.folder_choose" = "選択…";
+"codex.not_signed_in" = "サインインしていません";
+"codex.source_cli" = "Codex CLIから読み取り中";
+"codex.live_read_note" = "Codex CLIでサインイン/サインアウトすると、このプロファイルも自動的に追従します。";
 "setup.choose_provider.subtitle" = "どのサービスを追跡しますか?";
 "setup.choose_provider.anthropic_hint" = "Claude.ai、Claude Code、Consoleの使用状況";
 "setup.choose_provider.codex_hint" = "OpenAI Codex CLIの使用制限";
@@ -1099,6 +1100,9 @@
 "error.codex_auth_refresh_failed" = "Codexのログインを更新できませんでした";
 "error.codex_invalid_response" = "Codex使用状況APIから予期しない応答";
 "error.codex_server_error" = "Codex使用状況APIがエラーを返しました";
+"error.codex_cli_not_found" = "Codex CLIが見つかりません";
+"error.codex_cli_not_found.suggestion" = "Codex CLIをインストールするか、設定で認証情報を貼り付けてください";
+"error.codex_cli_failed" = "Codex CLIから使用状況データが返されませんでした";
 
 // MARK: - Terminal Launcher
 "launcher.title" = "ターミナルランチャー";

@@ -1058,14 +1058,9 @@
 "codex.connected" = "Connected";
 "codex.not_connected" = "Not connected";
 "codex.source_manual" = "Using manually saved credentials";
-"codex.source_authfile" = "Reading from the Codex CLI (auth.json)";
 "codex.signed_in_as" = "Signed in as %@";
 "codex.test_connection" = "Test Connection";
-"codex.cli_detection_title" = "Codex CLI";
-"codex.cli_detection_subtitle" = "Credentials are read from ~/.codex/auth.json";
-"codex.cli_detected" = "Codex CLI detected";
 "codex.last_refresh" = "Tokens refreshed %@";
-"codex.live_read_note" = "Credentials are read live from auth.json — sign in or out with the Codex CLI and this profile follows automatically.";
 "codex.cli_not_detected" = "Codex CLI not detected";
 "codex.cli_not_detected_hint" = "Install the Codex CLI and run `codex` to log in, or paste credentials below.";
 "codex.rescan" = "Rescan";
@@ -1076,6 +1071,12 @@
 "codex.manual_saved" = "Manual credentials saved";
 "codex.manual_remove" = "Remove";
 "codex.manual_save" = "Save Credentials";
+"codex.folder_title" = "Codex Folder";
+"codex.folder_subtitle" = "Each folder holds one Codex login. Choose the one this profile tracks.";
+"codex.folder_choose" = "Choose…";
+"codex.not_signed_in" = "Not signed in";
+"codex.source_cli" = "Reading from the Codex CLI";
+"codex.live_read_note" = "Sign in or out with the Codex CLI and this profile follows automatically.";
 "setup.choose_provider.subtitle" = "Which service do you want to track?";
 "setup.choose_provider.anthropic_hint" = "Claude.ai, Claude Code, and Console usage";
 "setup.choose_provider.codex_hint" = "OpenAI Codex CLI usage limits";
@@ -1095,6 +1096,9 @@
 "error.codex_auth_refresh_failed" = "Could not refresh Codex login";
 "error.codex_invalid_response" = "Unexpected response from the Codex usage API";
 "error.codex_server_error" = "Codex usage API returned an error";
+"error.codex_cli_not_found" = "Codex CLI not found";
+"error.codex_cli_not_found.suggestion" = "Install the Codex CLI, or paste credentials in Settings";
+"error.codex_cli_failed" = "The Codex CLI did not return usage data";
 
 // MARK: - Terminal Launcher
 "launcher.title" = "Terminal Launcher";
