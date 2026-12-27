@@ -28,6 +28,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDele
             return
         }
 
+        // Before anything makes a request: keep API responses, and the session cookies
+        // stored with them, off the disk.
+        ResponseCache.disable()
+
         // Disable window restoration for menu bar app
         UserDefaults.standard.set(false, forKey: "NSQuitAlwaysKeepsWindows")
 

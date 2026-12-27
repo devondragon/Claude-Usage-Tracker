@@ -24,6 +24,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Auto-start no longer sends a chat message through claude.ai**: the old path sent "Hi" as a claude.ai chat using the session key cookie and then deleted the conversation. Auto-start now needs Claude Code installed and logged in to the profile's account; a claude.ai session key is not used for it.
 
+### Security
+
+- **API responses are no longer written to disk**: the app used the system's default response cache, which saved every response together with the request's session cookie in cleartext in `~/Library/Caches`. The cache is now off, and the next launch empties what earlier versions left there. This also ends most of the app's disk writes: with API billing connected, large cost responses were rewritten on every refresh, several GB a day.
+
 ### Fixed
 
 - **Pipes to helper processes are closed right away** (upstream #393, PR #394): the app left the pipes of its `security`, `zsh`, and `codex` calls for the system to close later. Upstream users saw thousands of open pipes after a few days.
