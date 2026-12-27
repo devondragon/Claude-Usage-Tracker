@@ -26,9 +26,13 @@ struct Profile: Codable, Identifiable, Equatable {
     var cliCredentialsJSON: String?
 
     /// Manually pasted Codex credentials (same JSON shape as `~/.codex/auth.json`).
-    /// When nil, Codex profiles read the auth.json file live. Secret — stored in
-    /// the Keychain, excluded from the plist like the other credential fields.
+    /// When nil, Codex profiles use the login in their Codex folder. Secret, stored
+    /// in the Keychain and excluded from the plist like the other credential fields.
     var codexCredentialsJSON: String?
+
+    /// Codex folder (`CODEX_HOME`) whose login this profile tracks. nil means the
+    /// default folder. A path, not a secret, so it stays in the plist.
+    var codexHomePath: String?
 
     // MARK: - CLI Account Sync Metadata
     var hasCliAccount: Bool
@@ -91,6 +95,7 @@ struct Profile: Codable, Identifiable, Equatable {
         apiSessionKeyExpiry: Date? = nil,
         cliCredentialsJSON: String? = nil,
         codexCredentialsJSON: String? = nil,
+        codexHomePath: String? = nil,
         hasCliAccount: Bool = false,
         cliAccountSyncedAt: Date? = nil,
         customKeychainServiceName: String? = nil,
@@ -118,6 +123,7 @@ struct Profile: Codable, Identifiable, Equatable {
         self.apiSessionKeyExpiry = apiSessionKeyExpiry
         self.cliCredentialsJSON = cliCredentialsJSON
         self.codexCredentialsJSON = codexCredentialsJSON
+        self.codexHomePath = codexHomePath
         self.hasCliAccount = hasCliAccount
         self.cliAccountSyncedAt = cliAccountSyncedAt
         self.customKeychainServiceName = customKeychainServiceName
@@ -150,6 +156,7 @@ struct Profile: Codable, Identifiable, Equatable {
         case apiSessionKey, apiOrganizationId, apiSessionKeyExpiry
         case cliCredentialsJSON
         case codexCredentialsJSON
+        case codexHomePath
         case hasCliAccount, cliAccountSyncedAt
         case customKeychainServiceName
         case terminalLauncherSlug
@@ -179,6 +186,7 @@ struct Profile: Codable, Identifiable, Equatable {
         apiSessionKeyExpiry = try c.decodeIfPresent(Date.self, forKey: .apiSessionKeyExpiry)
         cliCredentialsJSON = try c.decodeIfPresent(String.self, forKey: .cliCredentialsJSON)
         codexCredentialsJSON = try c.decodeIfPresent(String.self, forKey: .codexCredentialsJSON)
+        codexHomePath = try c.decodeIfPresent(String.self, forKey: .codexHomePath)
         hasCliAccount = try c.decodeIfPresent(Bool.self, forKey: .hasCliAccount) ?? false
         cliAccountSyncedAt = try c.decodeIfPresent(Date.self, forKey: .cliAccountSyncedAt)
         customKeychainServiceName = try c.decodeIfPresent(String.self, forKey: .customKeychainServiceName)
@@ -213,6 +221,7 @@ struct Profile: Codable, Identifiable, Equatable {
             try c.encodeIfPresent(cliCredentialsJSON, forKey: .cliCredentialsJSON)
             try c.encodeIfPresent(codexCredentialsJSON, forKey: .codexCredentialsJSON)
         }
+        try c.encodeIfPresent(codexHomePath, forKey: .codexHomePath)
         try c.encodeIfPresent(organizationId, forKey: .organizationId)
         try c.encodeIfPresent(apiOrganizationId, forKey: .apiOrganizationId)
         try c.encodeIfPresent(apiSessionKeyExpiry, forKey: .apiSessionKeyExpiry)
@@ -250,7 +259,7 @@ struct Profile: Codable, Identifiable, Equatable {
     /// True if profile has credentials that can fetch usage data for its provider.
     /// Anthropic: Claude.ai, CLI OAuth, or API Console (system keychain fallback is
     /// handled in ClaudeAPIService.getAuthentication() during actual API calls).
-    /// Codex: manually pasted credentials or a readable `~/.codex/auth.json`.
+    /// Codex: see `hasCodexLogin`.
     var hasUsageCredentials: Bool {
         switch provider {
         case .anthropic:
@@ -258,8 +267,23 @@ struct Profile: Codable, Identifiable, Equatable {
             // stale does not mean it has no credentials.
             return hasClaudeAI || hasAPIConsole || hasValidCLIOAuth || customKeychainServiceName != nil
         case .codex:
-            return codexCredentialsJSON != nil || CodexAuthService.shared.authFileExists()
+            return hasCodexLogin
         }
+    }
+
+    /// Whether both copies of a profile read usage from the same place, so a result
+    /// fetched for one is valid for the other. Compares where the login is, not its
+    /// secrets, because a token refresh rewrites those.
+    func hasSameUsageSource(as other: Profile) -> Bool {
+        provider == other.provider
+            && (codexCredentialsJSON == nil) == (other.codexCredentialsJSON == nil)
+            && CodexHome.home(for: self) == CodexHome.home(for: other)
+    }
+
+    /// Manually pasted credentials, a chosen Codex folder (like a pinned Claude Code
+    /// entry, it is read on every refresh), or a login in the default folder.
+    private var hasCodexLogin: Bool {
+        codexCredentialsJSON != nil || codexHomePath != nil || CodexHome.home(for: self).hasLogin
     }
 
     /// True if profile has CLI OAuth credentials that are not expired
@@ -273,7 +297,7 @@ struct Profile: Codable, Identifiable, Equatable {
         case .anthropic:
             return hasClaudeAI || hasAPIConsole || cliCredentialsJSON != nil || customKeychainServiceName != nil
         case .codex:
-            return codexCredentialsJSON != nil || CodexAuthService.shared.authFileExists()
+            return hasCodexLogin
         }
     }
 }

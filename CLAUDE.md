@@ -67,7 +67,9 @@ Anthropic auth priority, in `AnthropicUsageProvider` and `ClaudeAPIService.getAu
 2. Profile's saved Claude Code CLI OAuth credentials, refreshed via refresh token or pulled from the profile's `customKeychainServiceName` entry.
 3. System Keychain CLI OAuth token, used only for the active profile (it reflects whichever account the `claude` CLI is logged into).
 
-If none works for a non-active profile, the last-known usage snapshot is shown instead of an error (upstream #290). Non-active profiles must not refresh CLI tokens independently, since that rotates a token another tool owns.
+Codex auth priority, in `CodexUsageProvider`: pasted credentials, then `auth.json` in the profile's Codex folder (`Profile.codexHomePath`, nil means `$CODEX_HOME` or `~/.codex`), then `codex app-server` for any other login. Never read the secret of a `Codex Auth` Keychain item: its access list trusts only the `codex` binary, so a read shows a password prompt. `CodexHome.hasLogin` looks up attributes only.
+
+If none of the Anthropic sources works for a non-active profile, the last-known usage snapshot is shown instead of an error (upstream #290). Non-active profiles must not refresh CLI tokens independently, since that rotates a token another tool owns.
 
 `ClaudeAPIService+ConsoleAPI.swift` handles the separate API Console billing/cost tracking.
 

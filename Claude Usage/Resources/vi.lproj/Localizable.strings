@@ -1045,14 +1045,8 @@
 "sponsor.slot_cta" = "Liên hệ ngay";
 
 // MARK: - Providers & Codex (v3.3.0)
-"codex.cli_detected" = "Đã phát hiện Codex CLI";
-"codex.cli_detection_subtitle" = "Thông tin đăng nhập được đọc từ ~/.codex/auth.json";
-"codex.cli_detection_title" = "Codex CLI";
-"codex.cli_not_detected" = "Không phát hiện Codex CLI";
 "codex.cli_not_detected_hint" = "Cài Codex CLI và chạy `codex` để đăng nhập, hoặc dán thông tin đăng nhập bên dưới.";
 "codex.connected" = "Đã kết nối";
-"codex.last_refresh" = "Token được làm mới %@";
-"codex.live_read_note" = "Thông tin đăng nhập được đọc trực tiếp từ auth.json — đăng nhập hoặc đăng xuất bằng Codex CLI và hồ sơ này sẽ tự động cập nhật theo.";
 "codex.manual_remove" = "Xoá";
 "codex.manual_save" = "Lưu thông tin đăng nhập";
 "codex.manual_saved" = "Đã lưu thông tin đăng nhập thủ công";
@@ -1061,13 +1055,18 @@
 "codex.not_connected" = "Chưa kết nối";
 "codex.rescan" = "Quét lại";
 "codex.signed_in_as" = "Đã đăng nhập với %@";
-"codex.source_authfile" = "Đang đọc từ Codex CLI (auth.json)";
 "codex.source_manual" = "Đang dùng thông tin đăng nhập lưu thủ công";
 "codex.subtitle" = "Theo dõi giới hạn sử dụng Codex của bạn";
 "codex.test_connection" = "Kiểm tra kết nối";
 "codex.test_success" = "Kết nối OK";
 "codex.test_success_plan" = "Đã kết nối — gói %@";
 "codex.title" = "Tài khoản OpenAI Codex";
+"codex.folder_title" = "Thư mục Codex";
+"codex.folder_subtitle" = "Mỗi thư mục chứa một đăng nhập Codex. Chọn thư mục mà hồ sơ này theo dõi.";
+"codex.folder_choose" = "Chọn…";
+"codex.not_signed_in" = "Chưa đăng nhập";
+"codex.source_cli" = "Đang đọc từ Codex CLI";
+"codex.live_read_note" = "Đăng nhập hoặc đăng xuất bằng Codex CLI và hồ sơ này sẽ tự động cập nhật theo.";
 "error.codex_auth_expired" = "Phiên đăng nhập Codex đã hết hạn";
 "error.codex_auth_expired.suggestion" = "Chạy `codex` trong terminal để đăng nhập lại";
 "error.codex_auth_refresh_failed" = "Không thể làm mới phiên đăng nhập Codex";
@@ -1077,6 +1076,9 @@
 "error.codex_credentials_not_found.suggestion" = "Chạy `codex` để đăng nhập, hoặc dán thông tin đăng nhập trong Cài đặt";
 "error.codex_invalid_response" = "Phản hồi không mong đợi từ API sử dụng Codex";
 "error.codex_server_error" = "API sử dụng Codex trả về lỗi";
+"error.codex_cli_not_found" = "Không tìm thấy Codex CLI";
+"error.codex_cli_not_found.suggestion" = "Cài Codex CLI hoặc dán thông tin đăng nhập trong Cài đặt";
+"error.codex_cli_failed" = "Codex CLI không trả về dữ liệu sử dụng";
 "notification.usage_updated.body" = "Đã tải dữ liệu sử dụng thành công";
 "notification.usage_updated.title" = "Đã cập nhật mức sử dụng";
 "popover.credits_balance" = "Credits: %@";

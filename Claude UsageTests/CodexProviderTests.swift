@@ -391,39 +391,39 @@ final class CodexProviderTests: XCTestCase {
     }
 
     func testUsageURLDefaultsToWhamPath() {
-        let url = CodexAPIService.shared.usageURL(env: [:], configContents: "")
+        let url = CodexAPIService.shared.usageURL(home: .defaultHome(env: [:]), configContents: "")
         XCTAssertEqual(url.absoluteString, "https://chatgpt.com/backend-api/wham/usage")
     }
 
     func testUsageURLNonBackendBaseUsesCodexPath() {
-        let url = CodexAPIService.shared.usageURL(env: [:], configContents: "chatgpt_base_url = \"https://proxy.corp.com\"")
+        let url = CodexAPIService.shared.usageURL(home: .defaultHome(env: [:]), configContents: "chatgpt_base_url = \"https://proxy.corp.com\"")
         XCTAssertEqual(url.absoluteString, "https://proxy.corp.com/api/codex/usage")
     }
 
     func testUsageURLBareChatGPTHostGetsBackendAPI() {
-        let url = CodexAPIService.shared.usageURL(env: [:], configContents: "chatgpt_base_url = \"https://chatgpt.com/\"")
+        let url = CodexAPIService.shared.usageURL(home: .defaultHome(env: [:]), configContents: "chatgpt_base_url = \"https://chatgpt.com/\"")
         XCTAssertEqual(url.absoluteString, "https://chatgpt.com/backend-api/wham/usage")
     }
 
-    // MARK: - Shared auth.json fallback (#335)
+    // MARK: - Shared Codex login (#335)
 
     func testActiveProfileMayUseSharedAuthFile() {
         let codex = Profile(name: "Codex", provider: .codex)
         let other = Profile(name: "Codex 2", provider: .codex)
-        XCTAssertTrue(CodexUsageProvider.mayUseSharedAuthFile(codex, activeProfileId: codex.id, profiles: [codex, other]))
+        XCTAssertTrue(CodexUsageProvider.mayUseSharedLogin(codex, activeProfileId: codex.id, profiles: [codex, other]))
     }
 
     func testLoneCodexProfileMayUseSharedAuthFileWhileInactive() {
         let claude = Profile(name: "Claude", provider: .anthropic)
         let codex = Profile(name: "Codex", provider: .codex)
-        XCTAssertTrue(CodexUsageProvider.mayUseSharedAuthFile(codex, activeProfileId: claude.id, profiles: [claude, codex]))
+        XCTAssertTrue(CodexUsageProvider.mayUseSharedLogin(codex, activeProfileId: claude.id, profiles: [claude, codex]))
     }
 
     func testCodexProfileWithPastedCredentialsDoesNotMakeTheFileAmbiguous() {
         let claude = Profile(name: "Claude", provider: .anthropic)
         let pasted = Profile(name: "Codex pasted", provider: .codex, codexCredentialsJSON: "{}")
         let shared = Profile(name: "Codex shared", provider: .codex)
-        XCTAssertTrue(CodexUsageProvider.mayUseSharedAuthFile(shared, activeProfileId: claude.id, profiles: [claude, pasted, shared]))
+        XCTAssertTrue(CodexUsageProvider.mayUseSharedLogin(shared, activeProfileId: claude.id, profiles: [claude, pasted, shared]))
     }
 
     func testTwoCredentialLessCodexProfilesKeepTheFileForTheActiveOne() {
@@ -431,8 +431,93 @@ final class CodexProviderTests: XCTestCase {
         let first = Profile(name: "Codex 1", provider: .codex)
         let second = Profile(name: "Codex 2", provider: .codex)
         let all = [claude, first, second]
-        XCTAssertFalse(CodexUsageProvider.mayUseSharedAuthFile(first, activeProfileId: claude.id, profiles: all))
-        XCTAssertFalse(CodexUsageProvider.mayUseSharedAuthFile(second, activeProfileId: claude.id, profiles: all))
-        XCTAssertTrue(CodexUsageProvider.mayUseSharedAuthFile(first, activeProfileId: first.id, profiles: all))
+        XCTAssertFalse(CodexUsageProvider.mayUseSharedLogin(first, activeProfileId: claude.id, profiles: all))
+        XCTAssertFalse(CodexUsageProvider.mayUseSharedLogin(second, activeProfileId: claude.id, profiles: all))
+        XCTAssertTrue(CodexUsageProvider.mayUseSharedLogin(first, activeProfileId: first.id, profiles: all))
+    }
+
+    func testProfilesWithDifferentFoldersDoNotShareALogin() {
+        let claude = Profile(name: "Claude", provider: .anthropic)
+        let personal = Profile(name: "Personal", provider: .codex)
+        let work = Profile(name: "Work", provider: .codex, codexHomePath: "/nonexistent/.codex-work")
+        let all = [claude, personal, work]
+        XCTAssertTrue(CodexUsageProvider.mayUseSharedLogin(personal, activeProfileId: claude.id, profiles: all))
+        XCTAssertTrue(CodexUsageProvider.mayUseSharedLogin(work, activeProfileId: claude.id, profiles: all))
+    }
+
+    func testProfilesOnTheSameFolderThroughASymlinkShareALogin() throws {
+        let folder = try makeFolder()
+        let link = folder.appendingPathExtension("link")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: folder)
+        defer { try? FileManager.default.removeItem(at: link) }
+
+        let first = Profile(name: "Codex 1", provider: .codex, codexHomePath: folder.path)
+        let second = Profile(name: "Codex 2", provider: .codex, codexHomePath: link.path)
+        XCTAssertFalse(CodexUsageProvider.mayUseSharedLogin(second, activeProfileId: first.id, profiles: [first, second]))
+    }
+
+    // MARK: - Codex folder
+
+    private func makeFolder() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("codex-provider-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func testAuthFileIsReadAndWrittenInTheProfilesFolder() throws {
+        let home = CodexHome(url: try makeFolder())
+        try #"{"tokens": {"access_token": "old", "refresh_token": "r1"}, "kept": 1}"#
+            .write(to: home.authFileURL, atomically: true, encoding: .utf8)
+        let profile = Profile(name: "Work", provider: .codex, codexHomePath: home.path)
+
+        var credentials = try CodexAuthService.shared.loadCredentials(for: profile)
+        XCTAssertEqual(credentials.accessToken, "old")
+
+        credentials.accessToken = "new"
+        try CodexAuthService.shared.writeBackToAuthFile(credentials, in: home)
+        XCTAssertEqual(try CodexAuthService.shared.loadFromAuthFile(in: home).accessToken, "new")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: home.authFileURL)) as? [String: Any]
+        XCTAssertEqual(json?["kept"] as? Int, 1)
+    }
+
+    func testUsageURLReadsTheFoldersConfig() throws {
+        let home = CodexHome(url: try makeFolder())
+        try #"chatgpt_base_url = "https://proxy.corp.com""#.write(to: home.configURL, atomically: true, encoding: .utf8)
+        XCTAssertEqual(CodexAPIService.shared.usageURL(home: home).absoluteString, "https://proxy.corp.com/api/codex/usage")
+    }
+
+    // MARK: - Plans without windows
+
+    func testMapToUsageWithoutWindowsReportsNoLimits() {
+        let usage = CodexAPIService.mapToUsage(CodexUsageResponse(
+            planType: "ent26",
+            rateLimit: CodexRateLimitDetails(primaryWindow: nil, secondaryWindow: nil),
+            credits: CodexCreditDetails(hasCredits: true, unlimited: false, balance: 0)
+        ))
+        XCTAssertTrue(usage.hasNoUsageWindows)
+        XCTAssertEqual(usage.creditsBalance, 0)
+        XCTAssertEqual(usage.planType, "ent26")
+    }
+
+    func testMapToUsageFlagsOnlyTheMissingWindow() {
+        let weekly = CodexRateWindow(usedPercent: 5, resetAt: 1789500000, limitWindowSeconds: 604800)
+        let usage = CodexAPIService.mapToUsage(CodexUsageResponse(
+            planType: "plus", rateLimit: CodexRateLimitDetails(primaryWindow: weekly, secondaryWindow: nil), credits: nil))
+        XCTAssertFalse(usage.hasSessionWindow)
+        XCTAssertTrue(usage.hasWeeklyWindow)
+        XCTAssertFalse(usage.hasNoUsageWindows)
+    }
+
+    // MARK: - CLI errors
+
+    func testCLIErrorsMapToAppErrors() {
+        XCTAssertEqual(CodexUsageProvider.appError(for: .notInstalled).code, .providerCredentialsNotFound)
+        XCTAssertEqual(CodexUsageProvider.appError(for: .notInstalled).message, "error.codex_cli_not_found".localized)
+        XCTAssertEqual(CodexUsageProvider.appError(for: .notSignedIn).message, "error.codex_credentials_not_found".localized)
+        let failed = CodexUsageProvider.appError(for: .failed("backend down"))
+        XCTAssertEqual(failed.code, .apiServerError)
+        XCTAssertEqual(failed.technicalDetails, "backend down")
+        XCTAssertNotEqual(failed.message, "error.codex_cli_failed", "the string must be localized")
     }
 }

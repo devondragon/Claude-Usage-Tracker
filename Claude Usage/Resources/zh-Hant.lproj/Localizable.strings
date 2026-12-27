@@ -1048,15 +1048,8 @@
 "codex.connected" = "已連接";
 "codex.not_connected" = "未連接";
 "codex.source_manual" = "正在使用手動儲存的憑證";
-"codex.source_authfile" = "正在從 Codex CLI 讀取(auth.json)";
 "codex.signed_in_as" = "已登入為 %@";
 "codex.test_connection" = "測試連線";
-"codex.cli_detection_title" = "Codex CLI";
-"codex.cli_detection_subtitle" = "憑證從 ~/.codex/auth.json 讀取";
-"codex.cli_detected" = "已偵測到 Codex CLI";
-"codex.last_refresh" = "權杖已重新整理 %@";
-"codex.live_read_note" = "憑證會從 auth.json 即時讀取——使用 Codex CLI 登入或登出,此描述檔會自動跟隨。";
-"codex.cli_not_detected" = "未偵測到 Codex CLI";
 "codex.cli_not_detected_hint" = "安裝 Codex CLI 並執行 `codex` 登入,或在下方貼上憑證。";
 "codex.rescan" = "重新掃描";
 "codex.test_success" = "連線正常";
@@ -1066,6 +1059,12 @@
 "codex.manual_saved" = "手動憑證已儲存";
 "codex.manual_remove" = "移除";
 "codex.manual_save" = "儲存憑證";
+"codex.folder_title" = "Codex 資料夾";
+"codex.folder_subtitle" = "每個資料夾保存一個 Codex 登入。選擇此描述檔要追蹤的資料夾。";
+"codex.folder_choose" = "選擇…";
+"codex.not_signed_in" = "未登入";
+"codex.source_cli" = "正在從 Codex CLI 讀取";
+"codex.live_read_note" = "使用 Codex CLI 登入或登出,此描述檔會自動跟隨。";
 "setup.choose_provider.subtitle" = "你想追蹤哪個服務?";
 "setup.choose_provider.anthropic_hint" = "Claude.ai、Claude Code 與 Console 用量";
 "setup.choose_provider.codex_hint" = "OpenAI Codex CLI 使用限額";
@@ -1085,6 +1084,9 @@
 "error.codex_auth_refresh_failed" = "無法重新整理 Codex 登入";
 "error.codex_invalid_response" = "Codex 用量 API 傳回非預期回應";
 "error.codex_server_error" = "Codex 用量 API 傳回錯誤";
+"error.codex_cli_not_found" = "找不到 Codex CLI";
+"error.codex_cli_not_found.suggestion" = "安裝 Codex CLI,或在設定中貼上憑證";
+"error.codex_cli_failed" = "Codex CLI 未傳回使用資料";
 
 // MARK: - Terminal Launcher
 "launcher.title" = "終端機啟動器";

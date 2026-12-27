@@ -18,30 +18,16 @@ final class CodexAPIService {
 
     // MARK: - URL resolution
 
-    /// Base URL: `chatgpt_base_url` from `~/.codex/config.toml` when set,
+    /// Base URL: `chatgpt_base_url` from the Codex folder's `config.toml` when set,
     /// else the default ChatGPT backend. Usage path depends on the base:
     /// `/wham/usage` for backend-api bases, `/api/codex/usage` otherwise
-    /// (enterprise proxies).
-    func usageURL(env: [String: String] = ProcessInfo.processInfo.environment,
-                  configContents: String? = nil) -> URL {
-        let base = normalizeBaseURL(resolveBaseURL(env: env, configContents: configContents))
+    /// (enterprise proxies). `configContents` replaces the file in tests.
+    func usageURL(home: CodexHome, configContents: String? = nil) -> URL {
+        let contents = configContents ?? (try? String(contentsOf: home.configURL, encoding: .utf8)) ?? ""
+        let base = normalizeBaseURL(Self.parseChatGPTBaseURL(from: contents) ?? Constants.APIEndpoints.codexBase)
         let path = base.contains("/backend-api") ? "/wham/usage" : "/api/codex/usage"
         return URL(string: base + path)
             ?? URL(string: Constants.APIEndpoints.codexBase + "/wham/usage")!
-    }
-
-    private func resolveBaseURL(env: [String: String], configContents: String?) -> String {
-        // Non-nil configContents is authoritative (used by tests) — never
-        // fall through to the real config.toml on disk.
-        if let configContents {
-            return Self.parseChatGPTBaseURL(from: configContents) ?? Constants.APIEndpoints.codexBase
-        }
-        let configURL = CodexAuthService.shared.codexHomeURL(env: env).appendingPathComponent("config.toml")
-        if let contents = try? String(contentsOf: configURL, encoding: .utf8),
-           let parsed = Self.parseChatGPTBaseURL(from: contents) {
-            return parsed
-        }
-        return Constants.APIEndpoints.codexBase
     }
 
     private func normalizeBaseURL(_ value: String) -> String {
@@ -55,33 +41,14 @@ final class CodexAPIService {
         return trimmed
     }
 
-    /// Minimal TOML line scan for `chatgpt_base_url = "..."` (comments and
-    /// quotes handled; a full TOML parser is overkill for one key).
     static func parseChatGPTBaseURL(from contents: String) -> String? {
-        for rawLine in contents.split(whereSeparator: \.isNewline) {
-            // omittingEmptySubsequences must stay FALSE: a fully commented-out
-            // line ("# chatgpt_base_url = ...") splits to ["", " chatgpt..."],
-            // and dropping the leading empty piece would resurrect the comment
-            // as the active setting.
-            let line = rawLine.split(separator: "#", maxSplits: 1, omittingEmptySubsequences: false).first
-            let trimmed = line?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            guard !trimmed.isEmpty else { continue }
-            let parts = trimmed.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: true)
-            guard parts.count == 2,
-                  parts[0].trimmingCharacters(in: .whitespacesAndNewlines) == "chatgpt_base_url" else { continue }
-            var value = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
-            if (value.hasPrefix("\"") && value.hasSuffix("\"")) || (value.hasPrefix("'") && value.hasSuffix("'")) {
-                value = String(value.dropFirst().dropLast())
-            }
-            return value.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return nil
+        CodexHome.configValue("chatgpt_base_url", in: contents)
     }
 
     // MARK: - Fetch
 
-    func fetchUsage(credentials: CodexCredentials) async throws -> CodexUsageResponse {
-        let url = usageURL()
+    func fetchUsage(credentials: CodexCredentials, home: CodexHome) async throws -> CodexUsageResponse {
+        let url = usageURL(home: home)
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.httpMethod = "GET"
         request.setValue("Bearer \(credentials.accessToken)", forHTTPHeaderField: "Authorization")
@@ -155,6 +122,11 @@ final class CodexAPIService {
 
         var usage = ClaudeUsage.empty
         usage.weeklyLimit = 0  // .empty uses a placeholder token limit; Codex has none
+
+        // With neither window (some enterprise plans report only credits), the UI
+        // says so instead of drawing 0% bars.
+        usage.hasSessionWindow = session != nil
+        usage.hasWeeklyWindow = weekly != nil
 
         usage.sessionPercentage = session?.usedPercent ?? 0
         if let sessionReset = session?.resetDate {
