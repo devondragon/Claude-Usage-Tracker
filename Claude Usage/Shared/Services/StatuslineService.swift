@@ -195,6 +195,19 @@ current_dir_path=$(echo "$input" | grep -o '"current_dir":"[^"]*"' | sed 's/"cur
 current_dir=$(basename "$current_dir_path")
 model=$(echo "$input" | grep -o '"display_name":"[^"]*"' | sed 's/"display_name":"//;s/"$//')
 
+# Reset time that Claude Code passes on stdin for a rate limit window, as ISO 8601.
+# Used when the app's cache has no reset because the provider reported none. Prints
+# nothing for a reset already past, or in a session with its own CLAUDE_CONFIG_DIR,
+# whose login may be a different account than the one in the cache.
+stdin_reset_iso() {
+  [ -n "$CLAUDE_CONFIG_DIR" ] && return
+  local reset
+  reset=$(echo "$input" | grep -o '"'"$1"'": *{[^}]*}' | head -1 | grep -o '"resets_at": *[0-9]*' | sed 's/.*: *//')
+  if [ -n "$reset" ] && [ "$reset" -gt "$(date +%s)" ]; then
+    date -u -r "$reset" "+%Y-%m-%dT%H:%M:%SZ" 2>/dev/null
+  fi
+}
+
 # Function to convert hex color to ANSI escape code
 hex_to_ansi() {
   local hex=$1
@@ -433,6 +446,7 @@ if [ "$show_usage" = "1" ]; then
       if [ "$cache_age" -lt 300 ]; then
         cache_util=$(grep "^UTILIZATION=" "$cache_file" | cut -d= -f2)
         cache_reset=$(grep "^RESETS_AT=" "$cache_file" | cut -d= -f2)
+        [ -z "$cache_reset" ] && cache_reset=$(stdin_reset_iso five_hour)
         if [ -n "$cache_util" ]; then
           swift_result="${cache_util}|${cache_reset}"
         fi
@@ -606,6 +620,7 @@ if [ "$show_weekly" = "1" ] && [ "$show_usage" = "1" ]; then
       if [ "$cache_age" -lt 300 ]; then
         weekly_util=$(grep "^WEEKLY_UTILIZATION=" "$cache_file" | cut -d= -f2)
         weekly_reset=$(grep "^WEEKLY_RESETS_AT=" "$cache_file" | cut -d= -f2)
+        [ -z "$weekly_reset" ] && weekly_reset=$(stdin_reset_iso seven_day)
       fi
     fi
   fi
@@ -1207,11 +1222,21 @@ ELEMENT_COLOR_EXTRA=\(elementColors.extraUsageBaseHex ?? "")
     func writeUsageCache(usage: ClaudeUsage, profileName: String? = nil) {
         let cachePath = Constants.ClaudePaths.claudeDirectory
             .appendingPathComponent(".statusline-usage-cache")
+        try? Self.usageCacheContent(usage: usage, profileName: profileName)
+            .write(to: cachePath, atomically: true, encoding: .utf8)
+    }
 
+    /// The cache file's text. RESETS_AT and WEEKLY_RESETS_AT are empty when the
+    /// provider reported no reset: the script then uses the reset Claude Code passes
+    /// on stdin, or shows none.
+    static func usageCacheContent(usage: ClaudeUsage, profileName: String?) -> String {
         let formatter = ISO8601DateFormatter()
+        func text(_ reset: Date?) -> String {
+            reset.map { formatter.string(from: $0) } ?? ""
+        }
         var cacheContent = """
         UTILIZATION=\(Int(usage.effectiveSessionPercentage))
-        RESETS_AT=\(formatter.string(from: usage.sessionResetTime))
+        RESETS_AT=\(text(usage.knownSessionResetTime))
         TIMESTAMP=\(Int(Date().timeIntervalSince1970))
         """
 
@@ -1221,7 +1246,7 @@ ELEMENT_COLOR_EXTRA=\(elementColors.extraUsageBaseHex ?? "")
 
         let weeklyPct = Int(usage.weeklyPercentage)
         cacheContent += "\nWEEKLY_UTILIZATION=\(weeklyPct)"
-        cacheContent += "\nWEEKLY_RESETS_AT=\(formatter.string(from: usage.weeklyResetTime))"
+        cacheContent += "\nWEEKLY_RESETS_AT=\(text(usage.knownWeeklyResetTime))"
 
         if let costUsed = usage.costUsed, let costLimit = usage.costLimit, let costCurrency = usage.costCurrency, costLimit > 0 {
             let usedStr = String(format: "%.2f", costUsed / 100.0)
@@ -1231,7 +1256,7 @@ ELEMENT_COLOR_EXTRA=\(elementColors.extraUsageBaseHex ?? "")
             cacheContent += "\nCOST_CURRENCY=\(costCurrency)"
         }
 
-        try? cacheContent.write(to: cachePath, atomically: true, encoding: .utf8)
+        return cacheContent
     }
 
     /// Updates scripts only if already installed (installation is optional)

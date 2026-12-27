@@ -367,7 +367,7 @@ final class StatusBarUIManager {
             let menuBarIsDark = resolveMenuBarIsDark(for: button)
 
             // Get usage data for this profile
-            let usage = profile.claudeUsage ?? ClaudeUsage.empty
+            let usage = profile.claudeUsage ?? ClaudeUsage.noReading
             let showRemaining = config.showRemainingPercentage
 
             // Bar values: session and/or week per the Show Session and

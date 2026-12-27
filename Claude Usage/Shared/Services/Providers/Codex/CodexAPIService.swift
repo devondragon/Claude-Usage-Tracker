@@ -108,12 +108,9 @@ final class CodexAPIService {
     /// fields, the ~7d window → weekly fields. Codex reports percentages
     /// only, so token/limit fields stay 0 (the UI hides token-based rows).
     ///
-    /// `previous` (the profile's cached usage) anchors the reset-time
-    /// fallbacks: when the API omits `reset_at`, a now-relative fallback
-    /// would change every fetch, and MenuBarManager's reset detection treats
-    /// any minute-level change of the reset time as a reset — spamming usage
-    /// history with bogus reset snapshots. Reusing the previous (still
-    /// future) reset time keeps the value stable across refreshes.
+    /// `previous` (the profile's cached usage) fills in for a missing `reset_at`:
+    /// a reset time Codex reported earlier still holds until it passes. Without
+    /// one, the reset is unknown and the date is only a placeholder.
     static func mapToUsage(_ response: CodexUsageResponse, previous: ClaudeUsage? = nil) -> ClaudeUsage {
         let (session, weekly) = CodexRateWindowNormalizer.normalize(
             primary: response.rateLimit?.primaryWindow,
@@ -131,21 +128,21 @@ final class CodexAPIService {
         usage.sessionPercentage = session?.usedPercent ?? 0
         if let sessionReset = session?.resetDate {
             usage.sessionResetTime = sessionReset
-        } else if let previousReset = previous?.sessionResetTime, previousReset > Date() {
+        } else if let previousReset = previous?.knownSessionResetTime, previousReset > Date() {
             usage.sessionResetTime = previousReset
         } else {
             usage.sessionResetTime = Date().addingTimeInterval(TimeInterval(session?.limitWindowSeconds ?? 5 * 60 * 60))
+            usage.sessionResetKnown = false
         }
 
         usage.weeklyPercentage = weekly?.usedPercent ?? 0
         if let weeklyReset = weekly?.resetDate {
             usage.weeklyResetTime = weeklyReset
-        } else if let previousReset = previous?.weeklyResetTime, previousReset > Date() {
+        } else if let previousReset = previous?.knownWeeklyResetTime, previousReset > Date() {
             usage.weeklyResetTime = previousReset
-        } else if let seconds = weekly?.limitWindowSeconds {
-            usage.weeklyResetTime = Date().addingTimeInterval(TimeInterval(seconds))
         } else {
-            usage.weeklyResetTime = Date().addingTimeInterval(7 * 24 * 60 * 60)
+            usage.weeklyResetTime = Date().addingTimeInterval(TimeInterval(weekly?.limitWindowSeconds ?? 7 * 24 * 60 * 60))
+            usage.weeklyResetKnown = false
         }
 
         usage.planType = response.planType

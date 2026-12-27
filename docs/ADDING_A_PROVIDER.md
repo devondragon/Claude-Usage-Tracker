@@ -17,6 +17,9 @@ denominator every provider has):
 
 - primary/short window → `sessionPercentage` / `sessionResetTime`
 - secondary/long window → `weeklyPercentage` / `weeklyResetTime`
+- no reset time in the response? keep a placeholder date and set
+  `sessionResetKnown` / `weeklyResetKnown` to `false`, so it is never shown,
+  used for pace, or recorded as a reset
 - no token counts? leave `*TokensUsed`/`*Limit` at **0** — the UI hides
   token-based rows, the icon falls back to percentages, and history/CSV
   suppress token columns via the `tokenCounts` capability

@@ -273,6 +273,8 @@ final class AutoStartSessionService {
         knownResetTimes.removeValue(forKey: profile.id)
         if case .live(let usage, let hasOpenWindow) = reading {
             if hasOpenWindow {
+                // Deliberately the raw date: with an unreadable reset, the placeholder
+                // (now + 5h) still schedules a check for when the window must be over.
                 knownResetTimes[profile.id] = usage.sessionResetTime
             }
             // A window seen open, or an account that has no session window
@@ -544,7 +546,10 @@ final class AutoStartSessionService {
         // cannot tell these apart, since an open window reads 0% until usage
         // accrues past rounding. `sessionResetTime` above is synthesized when
         // absent, so it cannot carry this signal, hence a separate flag.
+        // `sessionResetKnown` cannot either: an unreadable `resets_at` is an
+        // unknown reset with a window open.
         var hasOpenWindow = false
+        var sessionResetKnown = false
 
         if let fiveHour = json["five_hour"] as? [String: Any] {
             if let utilization = fiveHour["utilization"] {
@@ -553,6 +558,7 @@ final class AutoStartSessionService {
             if let resetsAt = fiveHour["resets_at"] as? String {
                 if let parsed = parseResetDate(resetsAt) {
                     sessionResetTime = parsed
+                    sessionResetKnown = true
                     hasOpenWindow = parsed > now
                 } else {
                     // Present but in an unknown format: assume a window is open
@@ -565,6 +571,7 @@ final class AutoStartSessionService {
         // Extract weekly usage (seven_day)
         var weeklyPercentage = 0.0
         var weeklyResetTime = Date().nextMonday1259pm()
+        var weeklyResetKnown = false
 
         if let sevenDay = json["seven_day"] as? [String: Any] {
             if let utilization = sevenDay["utilization"] {
@@ -572,6 +579,7 @@ final class AutoStartSessionService {
             }
             if let resetsAt = sevenDay["resets_at"] as? String, let parsed = parseResetDate(resetsAt) {
                 weeklyResetTime = parsed
+                weeklyResetKnown = true
             }
         }
 
@@ -632,6 +640,8 @@ final class AutoStartSessionService {
         usage.hasSessionWindow = json["five_hour"] is [String: Any]
         usage.hasWeeklyWindow = json["seven_day"] is [String: Any]
             || ((json["limits"] as? [Any])?.isEmpty == false)
+        usage.sessionResetKnown = sessionResetKnown
+        usage.weeklyResetKnown = weeklyResetKnown
         if let spend = ClaudeAPIService.parseSpend(from: json) {
             usage.costUsed = spend.usedCents
             usage.costLimit = spend.limitCents
