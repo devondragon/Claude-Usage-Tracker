@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Auto-start no longer sends a chat message through claude.ai**: the old path sent "Hi" as a claude.ai chat using the session key cookie and then deleted the conversation. Auto-start now needs Claude Code installed and logged in to the profile's account; a claude.ai session key is not used for it.
 
+### Security
+
+- **API responses are no longer written to disk**: the app used the system's default response cache, which saved every response together with the request's session cookie in cleartext in `~/Library/Caches`. The cache is now off, and the next launch empties what earlier versions left there. This also ends most of the app's disk writes: with API billing connected, large cost responses were rewritten on every refresh, several GB a day.
+
 ### Fixed
 
 - **Switching profiles during a refresh no longer saves one account's numbers under another**: in single-profile mode a finished refresh was saved to whichever profile was active by then. A result is now dropped when the active profile, or the profile's Codex folder, changed while the refresh was running.
