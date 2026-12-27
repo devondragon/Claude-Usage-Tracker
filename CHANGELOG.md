@@ -26,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Pipes to helper processes are closed right away** (upstream #393, PR #394): the app left the pipes of its `security`, `zsh`, and `codex` calls for the system to close later. Upstream users saw thousands of open pipes after a few days.
 - **Switching profiles during a refresh no longer saves one account's numbers under another**: in single-profile mode a finished refresh was saved to whichever profile was active by then. A result is now dropped when the active profile, or the profile's Codex folder, changed while the refresh was running.
 - **A profile no longer shows another account's usage** (upstream #362): when the active profile's own login was missing or expired, the app used the default Claude Code login even when that login belonged to a different account. It now skips a login that is known to be another account's, for usage and for the plan lookup.
 - **Codex plans without rate limits no longer show 0% bars in the popover**: some enterprise plans report only a credit balance. The popover now says that no limits were reported and shows the credits, and nothing is recorded in usage history.

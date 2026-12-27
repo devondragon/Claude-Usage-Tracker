@@ -89,6 +89,9 @@ nonisolated struct CodexCLIClient: Sendable {
                     kill(process.processIdentifier, SIGKILL)
                 }
             }
+            // `readReply` is done with the descriptor by now. Without this the pipe
+            // stays open until its FileHandle is deallocated.
+            try? output.fileHandleForReading.close()
         }
 
         do {
