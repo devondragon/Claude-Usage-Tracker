@@ -20,10 +20,11 @@ enum UpstreamSettingsImporter {
     nonisolated static let upstreamBundleIdentifier = "HamedElfayome.Claude-Usage"
     static let importedFlagKey = "fork.upstreamSettingsImported_v1"
 
-    /// Keys never copied: Sparkle state belongs to the upstream feed, and the
-    /// heartbeat was removed from this fork.
+    /// Keys never copied: Sparkle state belongs to the upstream feed, the heartbeat
+    /// was removed from this fork, and `profiles_v3_*` holds upstream's own profile
+    /// backups and set-aside data (which can contain credentials).
     static func shouldSkip(key: String) -> Bool {
-        key.hasPrefix("SU") || key.hasPrefix("heartbeat.")
+        key.hasPrefix("SU") || key.hasPrefix("heartbeat.") || key.hasPrefix("profiles_v3_")
     }
 
     /// Runs the import against the real domains. Call before anything reads

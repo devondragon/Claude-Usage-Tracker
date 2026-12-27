@@ -175,7 +175,7 @@ struct Profile: Codable, Identifiable, Equatable {
         name = try c.decode(String.self, forKey: .name)
         // Pre-provider profiles have no key; an unknown raw value (written by a
         // FUTURE app version with more providers) must degrade to .anthropic,
-        // never throw — a throw here wipes the whole profile list.
+        // never throw: a throw here hides the profile in this build.
         provider = (try? c.decodeIfPresent(Provider.self, forKey: .provider)) ?? .anthropic
         // Secrets: present only in legacy (pre-Keychain-migration) plists; hydrated
         // from the Keychain by ProfileStore after decoding.
@@ -194,7 +194,7 @@ struct Profile: Codable, Identifiable, Equatable {
         oauthAccountJSON = try c.decodeIfPresent(String.self, forKey: .oauthAccountJSON)
         // Usage values are re-fetchable caches — a malformed cache (e.g. written
         // by a different app version) must degrade to nil, never fail the
-        // profile decode and wipe the profile list.
+        // profile decode and hide the profile.
         claudeUsage = (try? c.decodeIfPresent(ClaudeUsage.self, forKey: .claudeUsage)) ?? nil
         apiUsage = (try? c.decodeIfPresent(APIUsage.self, forKey: .apiUsage)) ?? nil
         iconConfig = try c.decodeIfPresent(MenuBarIconConfiguration.self, forKey: .iconConfig) ?? .default

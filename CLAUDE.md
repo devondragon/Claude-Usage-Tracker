@@ -76,6 +76,7 @@ If none of the Anthropic sources works for a non-active profile, the last-known 
 ### Profiles and storage
 
 - `ProfileManager` (ObservableObject) holds profiles and the active profile; `ProfileStore` persists them in standard UserDefaults under `profiles_v3`. Credential fields are excluded from plist encoding and written to the Keychain via `KeychainService` (upstream GHSA-mfxh-xpwm-23c7). `Provider` raw values are persisted there: never rename them.
+- `ProfileStore` decodes profiles one by one. Each save puts entries this build cannot decode back in place, and copies data that is not a JSON array to `profiles_v3_unreadable_<timestamp>` first, so always write `profiles_v3` through `saveProfiles`. `profiles_v3_backup_<build>` holds a copy without credentials per build (newest 2). A new credential field on `Profile` must be added to `ProfileStore.secretFieldKeys`.
 - `SharedDataStore` holds app-wide settings (language, statusline config, prompts). `DataStore` holds older per-app settings and menu bar icon enums.
 - `MigrationService`, `ProfileMigrationService`, and `KeychainMigrationService` upgrade data from older versions (including the old app-group suite `group.com.claudeusagetracker.shared`). Changes to stored models need to keep decoding old data; `ClaudeUsage` decoding is deliberately tolerant.
 - `ClaudeCodeSyncService` reads and writes Claude Code CLI credentials in the system Keychain via `/usr/bin/security` subprocesses. Every call is bounded by a timeout because `security` can hang on macOS 26.3.x (upstream #179).
