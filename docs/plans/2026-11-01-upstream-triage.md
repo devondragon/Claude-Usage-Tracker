@@ -19,7 +19,7 @@ Work order:
 3. Auto-start: fix #334 first, then the new controls. Write a short design doc before coding, since PR #349 overlaps.
 4. The rest of phase 2, then phase 3.
 
-## Status (updated 2026-12-09)
+## Status (updated 2026-12-26)
 
 Done and merged into this fork's `main` (fork PRs #1 to #7, #9, and #10):
 
@@ -65,6 +65,15 @@ Upstream review 2026-12-09 (still no new commits after v3.4.0):
 - PR #382 (provider first, one active profile per provider, +3,632/-1,042 in 71 files): skipped. It replaces Multi-Profile Display and rewrites profile storage and the Settings tree.
 - #366: a commenter tied the VM_ALLOCATE growth to builds signed with a Team ID (the login-keychain path). The `/Applications` copy (team `NLLX25D2J2`, with PR #371) had a 96 MB footprint and 5 untagged regions after 2 days of uptime. Its peak footprint was 564 MB at some earlier point, cause unknown.
 - #384 (popover renders white on macOS 26.7.3, no PR): not yet checked in the fork. The fork has the macOS 26 background fix (#333).
+
+Upstream review 2026-12-26 (v3.5.0, released 2026-12-20, plus open PRs up to #410):
+
+- Ported, one fork PR each: #346 reopen opens Settings (#31), PR #409 API key names (#32), #384 popover background (#33), PR #386 crash on profile switch (#34), #362 another account's usage (#35), PR #394 open pipes (#36), the load-safety part of PR #382 (#37), and #391 unknown reset times (#39).
+- Fork-only: API responses and session cookies were cached on disk, which caused a macOS disk-writes report of 2.1 GB in 12.7 hours (#38). A race in `NotchHookServerTests` is fixed in #40.
+- Already in the fork: #363, #366, #373, #374, #391's date parsing, and the spacing half of PR #381.
+- Skipped: the Gemini, Grok, Antigravity, Muse, and Mistral providers, the rest of PR #382, profile icons (#379), Russian, and reasoning effort in the statusline (#376). `87037e5` and `fffd207` (crashes on macOS 15 when views or the icon renderer are freed) are optional.
+- PR #383 (working hours and limiting quota) is merged upstream. Start batch 5 from it instead of PR #327.
+- A profile with a provider the fork doesn't know loads as a Claude profile and is saved that way, as upstream does. This matters only for profiles written by upstream v3.5.0.
 
 Later: Keep Awake, desktop widgets, Persian. Skipped: sponsor placement, macOS 13 target, upstream's monthly spend design (#287, #325).
 

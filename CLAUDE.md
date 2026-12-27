@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## About this fork
 
-This is a fork of `hamed-elfayome/Claude-Usage-Tracker` (origin is `devondragon/Claude-Usage-Tracker`; no `upstream` remote is configured). Upstream went quiet around August 2026. The plan is to fix open upstream issues first, then customize the app. Upstream issue numbers (`#290`, `#267`, etc.) appear throughout code comments and `CHANGELOG.md`; they refer to the upstream tracker.
+This is a fork of `hamed-elfayome/Claude-Usage-Tracker` (origin is `devondragon/Claude-Usage-Tracker`; the `upstream` remote is the original, fetch only). Upstream went quiet in August 2026 and is active again since v3.4.0 (November 2026). The plan is to fix open upstream issues first, then customize the app. Upstream issue numbers (`#290`, `#267`, etc.) appear throughout code comments and `CHANGELOG.md`; they refer to the upstream tracker.
 
 Fork identity, and how it differs from upstream:
 
