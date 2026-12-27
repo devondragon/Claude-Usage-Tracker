@@ -22,7 +22,13 @@ final class NotchHookServerTests: XCTestCase {
     }
 
     override func tearDown() async throws {
+        // `stop()` works on the server's own queue. Without this wait the next `setUp` can
+        // still see the old `.running` status and send a request before the new listener
+        // is up ("could not connect to the server").
         NotchHookServer.shared.stop()
+        for _ in 0..<100 where NotchSessionStore.shared.serverStatus != .stopped {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
         NotchSessionStore.shared.reset()
     }
 
