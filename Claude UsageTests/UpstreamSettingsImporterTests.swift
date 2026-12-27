@@ -25,7 +25,9 @@ final class UpstreamSettingsImporterTests: XCTestCase {
             "notchHUDPathToken": "token",
             "SULastCheckTime": Date(),
             "SUHasLaunchedBefore": true,
-            "heartbeat.lastPingDate": Date()
+            "heartbeat.lastPingDate": Date(),
+            "profiles_v3_backup_3.4.0": Data([4]),
+            "profiles_v3_unreadable_1": Data([5])
         ]
 
         let copied = UpstreamSettingsImporter.importIfNeeded(from: source, into: defaults)
@@ -37,6 +39,8 @@ final class UpstreamSettingsImporterTests: XCTestCase {
         XCTAssertNil(defaults.object(forKey: "SULastCheckTime"))
         XCTAssertNil(defaults.object(forKey: "SUHasLaunchedBefore"))
         XCTAssertNil(defaults.object(forKey: "heartbeat.lastPingDate"))
+        XCTAssertNil(defaults.object(forKey: "profiles_v3_backup_3.4.0"))
+        XCTAssertNil(defaults.object(forKey: "profiles_v3_unreadable_1"))
         XCTAssertTrue(defaults.bool(forKey: UpstreamSettingsImporter.importedFlagKey))
     }
 

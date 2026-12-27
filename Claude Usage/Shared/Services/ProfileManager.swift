@@ -18,26 +18,42 @@ class ProfileManager: ObservableObject {
     @Published var multiProfileConfig: MultiProfileDisplayConfig = .default
     @Published var isSwitchingProfile: Bool = false
 
-    private let profileStore = ProfileStore.shared
+    private let profileStore: ProfileStore
+    /// Whether a new default profile gets a copy of the live Claude Code login.
+    private let syncsLoginToDefaultProfile: Bool
     private let cliSyncService = ClaudeCodeSyncService.shared
 
     private var switchingSemaphore = false
 
-    private init() {}
+    private convenience init() {
+        self.init(profileStore: .shared, syncsLoginToDefaultProfile: true)
+    }
+
+    /// For tests: a manager over an isolated store that leaves the system login alone.
+    init(profileStore: ProfileStore, syncsLoginToDefaultProfile: Bool) {
+        self.profileStore = profileStore
+        self.syncsLoginToDefaultProfile = syncsLoginToDefaultProfile
+    }
 
     // MARK: - Initialization
 
     func loadProfiles() {
+        // Before anything saves, keep a copy of what the previous build stored
+        profileStore.backUpProfilesIfNeeded()
+
         profiles = profileStore.loadProfiles()
 
-        // Ensure minimum 1 profile
+        // Ensure minimum 1 profile. This is a first launch, or none of the stored
+        // profiles could be read; the store keeps unreadable data through the save.
         if profiles.isEmpty {
             let defaultProfile = createDefaultProfile()
             profiles = [defaultProfile]
             profileStore.saveProfiles(profiles)
 
             // On first launch, try to sync CLI credentials to the new default profile
-            syncCLICredentialsToDefaultProfile(defaultProfile.id)
+            if syncsLoginToDefaultProfile {
+                syncCLICredentialsToDefaultProfile(defaultProfile.id)
+            }
         }
 
         // Load active profile

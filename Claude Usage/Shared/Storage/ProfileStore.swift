@@ -7,15 +7,29 @@
 
 import Foundation
 
+/// Where ProfileStore keeps credential fields. The app uses `KeychainService`;
+/// tests pass an in-memory store.
+protocol ProfileSecretStorage: AnyObject {
+    var profileSecretStorageKnownUnavailable: Bool { get }
+    func saveProfileSecret(_ value: String?, profileId: UUID, field: KeychainService.ProfileSecretField) -> Bool
+    func loadProfileSecret(profileId: UUID, field: KeychainService.ProfileSecretField) -> String?
+    func verifyProfileSecret(_ expected: String, profileId: UUID, field: KeychainService.ProfileSecretField) -> Bool
+    func deleteAllProfileSecrets(profileId: UUID)
+}
+
+extension KeychainService: ProfileSecretStorage {}
+
 /// Manages storage and retrieval of profiles and profile-related data
 class ProfileStore {
     static let shared = ProfileStore()
 
     private let defaults: UserDefaults
-    private let keychainService = KeychainService.shared
+    private let keychainService: ProfileSecretStorage
 
     private enum Keys {
         static let profiles = "profiles_v3"
+        static let profilesBackupPrefix = "profiles_v3_backup_"
+        static let profilesUnreadablePrefix = "profiles_v3_unreadable_"
         static let activeProfileId = "activeProfileId"
         static let displayMode = "profileDisplayMode"
         static let multiProfileConfig = "multiProfileDisplayConfig"
@@ -25,9 +39,16 @@ class ProfileStore {
     /// builds is logged once, not on every save cycle.
     private static var loggedNoKeychainStoreOnce = false
 
-    init() {
+    /// The `profiles_v3` data this instance last read or wrote, and the entries in it
+    /// that this build cannot decode. Saves put those entries back.
+    private var lastStoredData: Data?
+    private var undecodableEntries: [UndecodableEntry] = []
+
+    /// The app uses the defaults; tests pass their own suite and secret storage.
+    init(defaults: UserDefaults = .standard, secretStorage: ProfileSecretStorage = KeychainService.shared) {
         // Use standard UserDefaults (app container)
-        self.defaults = UserDefaults.standard
+        self.defaults = defaults
+        self.keychainService = secretStorage
         LoggingService.shared.log("ProfileStore: Using standard app container storage")
     }
 
@@ -60,8 +81,14 @@ class ProfileStore {
                     LoggingService.shared.logError("ProfileStore: Keychain write failed — keeping credentials in plist for this save (will retry)")
                 }
             }
-            let data = try encoder.encode(profiles)
+            var data = try encoder.encode(profiles)
+            let keptEntries = movingSecretsToKeychain(entriesToKeepOnSave(), savedIds: Set(profiles.map(\.id)))
+            if !keptEntries.isEmpty {
+                data = try Self.splice(keptEntries, into: data)
+            }
             defaults.set(data, forKey: Keys.profiles)
+            lastStoredData = data
+            undecodableEntries = keptEntries
 
             // Verify save
             if let savedData = defaults.data(forKey: Keys.profiles) {
@@ -74,14 +101,27 @@ class ProfileStore {
         }
     }
 
+    /// Returns every stored profile this build can decode. An empty result can mean
+    /// that nothing is stored, or that what is stored cannot be read. Callers may save
+    /// a new default profile in both cases, because `saveProfiles` never overwrites
+    /// entries or data that could not be read.
     func loadProfiles() -> [Profile] {
-        guard let data = defaults.data(forKey: Keys.profiles) else {
+        guard let stored = defaults.object(forKey: Keys.profiles) else {
             LoggingService.shared.log("ProfileStore: No profiles found in storage")
             return []
         }
 
         do {
-            var profiles = try JSONDecoder().decode([Profile].self, from: data)
+            guard let data = stored as? Data else { throw CocoaError(.coderReadCorrupt) }
+            // One by one: a profile that fails to decode must not take the others with it.
+            let decoded = try Self.decodeLossy(data)
+            var profiles = decoded.profiles
+            // Loads are frequent, so log only when the entries change.
+            if !decoded.failed.isEmpty, decoded.failed != undecodableEntries {
+                LoggingService.shared.logError("ProfileStore: \(decoded.failed.count) stored profile(s) could not be decoded (positions \(decoded.failed.map(\.index))); keeping them in storage")
+            }
+            lastStoredData = data
+            undecodableEntries = decoded.failed
 
             // Hydrate credential fields from the Keychain. A value still present in
             // the plist wins (it is either pre-migration, or was written by an older
@@ -120,11 +160,116 @@ class ProfileStore {
             LoggingService.shared.log("ProfileStore: Loaded \(profiles.count) profiles from storage")
             return profiles
         } catch {
-            LoggingService.shared.logStorageError("loadProfiles", error: error)
-            LoggingService.shared.logError("ProfileStore: Failed to decode profiles, returning empty array")
+            LoggingService.shared.logError("ProfileStore: Stored profiles are not a JSON array; the next save sets them aside")
             return []
         }
     }
+
+    // MARK: - Unreadable Data
+
+    /// The undecodable entries in `profiles_v3` right now. Data that is not a JSON array
+    /// is copied to another key first, because the caller is about to replace it.
+    ///
+    /// Storage is parsed only when it differs from what this instance last read or wrote
+    /// (another instance or a migration wrote it, or nothing was loaded before this save),
+    /// so an ordinary save costs one comparison.
+    private func entriesToKeepOnSave() -> [UndecodableEntry] {
+        guard let stored = defaults.object(forKey: Keys.profiles) else { return [] }
+        if let data = stored as? Data {
+            if data == lastStoredData { return undecodableEntries }
+            if let decoded = try? Self.decodeLossy(data) { return decoded.failed }
+        }
+        setAsideUnreadableProfiles(stored)
+        return []
+    }
+
+    /// Moves credentials that an undecodable entry still has in cleartext to the Keychain,
+    /// as a save does for the profiles that decode. A build that can read the entry finds
+    /// them there. A value stays in the entry if its Keychain write fails, if the entry has
+    /// no profile ID, or if a saved profile has the same ID and owns those Keychain items.
+    private func movingSecretsToKeychain(_ entries: [UndecodableEntry], savedIds: Set<UUID>) -> [UndecodableEntry] {
+        guard !keychainService.profileSecretStorageKnownUnavailable else { return entries }
+        return entries.map { entry in
+            guard var object = (try? JSONSerialization.jsonObject(with: entry.raw)) as? [String: Any],
+                  let id = (object["id"] as? String).flatMap(UUID.init(uuidString:)),
+                  !savedIds.contains(id) else { return entry }
+            var moved = false
+            for (key, field) in Self.secretFields {
+                guard let value = object[key] as? String, persistSecret(value, id, field) else { continue }
+                object[key] = nil
+                moved = true
+            }
+            guard moved, let raw = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return entry }
+            return UndecodableEntry(index: entry.index, raw: raw)
+        }
+    }
+
+    /// Copies unreadable profile data to `profiles_v3_unreadable_<timestamp>` and keeps the
+    /// newest two copies. Credential values are replaced: the data can hold some in cleartext
+    /// (a build without a Keychain, or a failed Keychain write), and nothing would ever
+    /// remove them from the copy.
+    private func setAsideUnreadableProfiles(_ stored: Any) {
+        var timestamp = Int(Date().timeIntervalSince1970)
+        while defaults.object(forKey: Keys.profilesUnreadablePrefix + String(timestamp)) != nil {
+            timestamp += 1
+        }
+        let key = Keys.profilesUnreadablePrefix + String(timestamp)
+        switch stored {
+        case let data as Data:
+            defaults.set(Self.redactingSecrets(in: data), forKey: key)
+        case let text as String:
+            defaults.set(String(decoding: Self.redactingSecrets(in: Data(text.utf8)), as: UTF8.self), forKey: key)
+        default:
+            // No version of the app stored another type, so there is nothing to recover.
+            LoggingService.shared.logError("ProfileStore: Stored profiles had an unexpected type and were replaced")
+            return
+        }
+        let copies = defaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(Keys.profilesUnreadablePrefix) }
+            .sorted(by: >)
+        copies.dropFirst(2).forEach { defaults.removeObject(forKey: $0) }
+        LoggingService.shared.logError("ProfileStore: Unreadable profiles copied to \(key), without credentials")
+    }
+
+    // MARK: - Backup
+
+    /// Identifies the running build for `backUpProfilesIfNeeded`. The version and build
+    /// number stay the same between releases while installs from `main` go on, so the
+    /// executable's modification date (its build time) is part of it.
+    static var currentBuildIdentifier: String {
+        let info = Bundle.main.infoDictionary
+        var parts = ["CFBundleShortVersionString", "CFBundleVersion"].map { info?[$0] as? String ?? "0" }
+        if let date = try? Bundle.main.executableURL?.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
+            parts.append(String(Int(date.timeIntervalSince1970)))
+        }
+        return parts.joined(separator: "-")
+    }
+
+    /// Copies `profiles_v3`, without credentials, to `profiles_v3_backup_<build>` once per
+    /// build and keeps the newest `keep` copies. Call it before the build first saves.
+    /// Data that is not a JSON array is skipped, because its credentials cannot be removed.
+    func backUpProfilesIfNeeded(build: String = ProfileStore.currentBuildIdentifier, keep: Int = 2, now: Date = Date()) {
+        let key = Keys.profilesBackupPrefix + build
+        guard defaults.object(forKey: key) == nil,
+              let data = defaults.data(forKey: Keys.profiles),
+              let stripped = Self.strippedOfSecrets(data) else { return }
+        defaults.set(stripped, forKey: key)
+        defaults.set(now, forKey: key + ".date")
+
+        func date(of backup: String) -> Date {
+            defaults.object(forKey: backup + ".date") as? Date ?? .distantPast
+        }
+        let backups = defaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(Keys.profilesBackupPrefix) && !$0.hasSuffix(".date") }
+            .sorted { date(of: $0) > date(of: $1) }
+        for old in backups.dropFirst(keep) {
+            defaults.removeObject(forKey: old)
+            defaults.removeObject(forKey: old + ".date")
+        }
+        LoggingService.shared.log("ProfileStore: Backed up profiles without credentials for build \(build)")
+    }
+
+    // MARK: - Secrets
 
     /// Writes a profile's credential fields to the Keychain (nil deletes the item so a
     /// signed-out credential can't be resurrected). Returns false if any write failed.
