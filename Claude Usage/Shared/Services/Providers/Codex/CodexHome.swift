@@ -135,8 +135,8 @@ extension Profile {
     /// so it is dropped when the folder changes.
     func selectingCodexHome(_ home: CodexHome) -> Profile {
         var copy = self
-        if home != CodexHome.home(for: self) { copy.claudeUsage = nil }
         copy.codexHomePath = home.path
+        if !copy.hasSameUsageSource(as: self) { copy.claudeUsage = nil }
         return copy
     }
 }

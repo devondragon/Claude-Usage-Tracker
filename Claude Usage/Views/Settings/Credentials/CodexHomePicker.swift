@@ -144,9 +144,7 @@ struct CodexHomePicker: View {
         panel.directoryURL = FileManager.default.homeDirectoryForCurrentUser
         guard panel.runModal() == .OK, let url = panel.url else { return }
         let home = CodexHome(url: url)
-        Task {
-            await directory.add(home)
-            onSelect(home)
-        }
+        onSelect(home)
+        Task { await directory.add(home) }
     }
 }

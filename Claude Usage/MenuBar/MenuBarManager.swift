@@ -817,6 +817,11 @@ class MenuBarManager: NSObject, ObservableObject {
             guard let self = self else { return }
 
             Task { @MainActor in
+                if let profile = self.profileManager.activeProfile,
+                   Self.shouldDiscardShownUsage(for: profile) {
+                    self.discardShownUsage(for: profile)
+                }
+
                 // Check if active profile has any credentials, including system
                 // Keychain CLI fallback.
                 guard let profile = self.profileManager.activeProfile, self.hasAnyAvailableCredentials() else {
@@ -840,6 +845,29 @@ class MenuBarManager: NSObject, ObservableObject {
                 self.refreshUsage()
             }
         }
+    }
+
+    /// Whether the numbers on screen are left over from a login the profile no longer
+    /// uses. Changing the login clears the profile's saved usage.
+    static func shouldDiscardShownUsage(for profile: Profile) -> Bool {
+        profile.claudeUsage == nil
+    }
+
+    /// Clears the old login's numbers, and the state that would otherwise compare them
+    /// with the new login's: reset detection and the session-reset notification.
+    private func discardShownUsage(for profile: Profile) {
+        usage = .empty
+        lastKnownSessionResetTime.removeValue(forKey: profile.id)
+        lastKnownWeeklyResetTime.removeValue(forKey: profile.id)
+        resetJustRecorded.removeValue(forKey: profile.id)
+        NotificationManager.shared.clearNotificationsForProfile(profile.name)
+    }
+
+    /// Whether a finished fetch may be recorded and saved. False when the user switched
+    /// profiles or changed the profile's login while the fetch was running.
+    static func shouldApplyResult(fetchedFor fetched: Profile, to current: Profile?) -> Bool {
+        guard let current else { return false }
+        return current.id == fetched.id && current.hasSameUsageSource(as: fetched)
     }
 
     private func observeIconConfigChanges() {
@@ -1046,6 +1074,12 @@ class MenuBarManager: NSObject, ObservableObject {
                     let isCachedUsage = previousUsage.map { newUsage == $0 } ?? false
 
                     await MainActor.run {
+                        let current = self.profileManager.profiles.first { $0.id == profile.id }
+                        guard Self.shouldApplyResult(fetchedFor: profile, to: current) else {
+                            LoggingService.shared.log("MenuBarManager: '\(profile.name)' changed its login during the refresh; dropping the result")
+                            return
+                        }
+
                         if isCachedUsage {
                             LoggingService.shared.log("MenuBarManager: '\(profile.name)' returned cached usage; skipping reset detection and history")
                         } else {
@@ -1240,6 +1274,11 @@ class MenuBarManager: NSObject, ObservableObject {
                 let newUsage = try await usageResult
 
                 await MainActor.run {
+                    guard Self.shouldApplyResult(fetchedFor: profile, to: self.profileManager.activeProfile) else {
+                        LoggingService.shared.log("MenuBarManager: Active profile or its login changed during the refresh; dropping the result for '\(profile.name)'")
+                        return
+                    }
+
                     // Check for resets before updating usage
                     if let profileId = currentProfileId {
                         self.checkAndRecordSessionReset(

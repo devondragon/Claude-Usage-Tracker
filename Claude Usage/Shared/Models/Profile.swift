@@ -271,6 +271,15 @@ struct Profile: Codable, Identifiable, Equatable {
         }
     }
 
+    /// Whether both copies of a profile read usage from the same place, so a result
+    /// fetched for one is valid for the other. Compares where the login is, not its
+    /// secrets, because a token refresh rewrites those.
+    func hasSameUsageSource(as other: Profile) -> Bool {
+        provider == other.provider
+            && (codexCredentialsJSON == nil) == (other.codexCredentialsJSON == nil)
+            && CodexHome.home(for: self) == CodexHome.home(for: other)
+    }
+
     /// Manually pasted credentials, a chosen Codex folder (like a pinned Claude Code
     /// entry, it is read on every refresh), or a login in the default folder.
     private var hasCodexLogin: Bool {

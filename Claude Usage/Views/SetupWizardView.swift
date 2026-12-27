@@ -1172,6 +1172,10 @@ struct CodexSetupView: View {
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 60)
 
+                    // Shows why each folder was not usable, and allows choosing another.
+                    CodexHomePicker(directory: directory, selection: selection) { selection = $0 }
+                        .frame(width: 380)
+
                     VStack(alignment: .leading, spacing: 8) {
                         TextEditor(text: $manualJSON)
                             .font(.system(size: 11, design: .monospaced))

@@ -112,7 +112,7 @@ struct CodexAccountView: View {
                     directory: directory,
                     selection: CodexHome.home(for: profile),
                     owner: { owner(of: $0, besides: profile) },
-                    onSelect: { select($0, for: profile) }
+                    onSelect: select
                 )
                 // Pasted credentials take priority over any folder.
                 .disabled(profile.codexCredentialsJSON != nil)
@@ -216,8 +216,9 @@ struct CodexAccountView: View {
         await directory.reload(including: CodexHome.home(for: profile))
     }
 
-    private func select(_ home: CodexHome, for profile: Profile) {
+    private func select(_ home: CodexHome) {
         testResult = nil
+        guard let profile = profileManager.activeProfile else { return }
         profileManager.updateProfile(profile.selectingCodexHome(home))
         NotificationCenter.default.post(name: .credentialsChanged, object: nil)
     }
