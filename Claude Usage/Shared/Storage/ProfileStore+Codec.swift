@@ -56,13 +56,35 @@ extension ProfileStore {
         return try JSONSerialization.data(withJSONObject: array, options: [.prettyPrinted])
     }
 
-    // MARK: - Backup
+    // MARK: - Credentials in stored data
 
-    /// Credential fields that must never be copied into a backup. They match the
-    /// fields `Profile` encodes only with `includeSecretsKey` (a test checks this).
-    static let secretFieldKeys: Set<String> = [
-        "claudeSessionKey", "apiSessionKey", "cliCredentialsJSON", "codexCredentialsJSON"
+    /// The JSON key of each credential field and where it belongs in the Keychain. They
+    /// match the fields `Profile` encodes only with `includeSecretsKey` (a test checks this).
+    static let secretFields: [String: KeychainService.ProfileSecretField] = [
+        "claudeSessionKey": .claudeSessionKey,
+        "apiSessionKey": .apiSessionKey,
+        "cliCredentialsJSON": .cliCredentialsJSON,
+        "codexCredentialsJSON": .codexCredentialsJSON
     ]
+
+    /// Credential fields that must never be copied into a backup.
+    static var secretFieldKeys: Set<String> { Set(secretFields.keys) }
+
+    /// Returns `data` with the value of every credential field replaced, for data that
+    /// does not parse as JSON. Works on bytes (Latin-1 maps each byte to one character),
+    /// so everything else stays as it was. Also covers a value cut off at the end.
+    static func redactingSecrets(in data: Data) -> Data {
+        guard let text = String(data: data, encoding: .isoLatin1) else { return Data() }
+        let keys = secretFieldKeys.sorted().joined(separator: "|")
+        let redacted = text.replacingOccurrences(
+            of: #"("(?:\#(keys))"\s*:\s*")[^"\\]*+(?:\\[\s\S][^"\\]*+)*+"#,
+            with: "$1REDACTED",
+            options: .regularExpression
+        )
+        return redacted.data(using: .isoLatin1) ?? Data()
+    }
+
+    // MARK: - Backup
 
     /// Returns `data` with every credential field removed at any depth, or nil if
     /// it is not a JSON array.

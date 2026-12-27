@@ -65,6 +65,10 @@ final class ProfileLoadSafetyTests: XCTestCase {
     private func makeStore(secretsAvailable: Bool = true) -> ProfileStore {
         let secrets = InMemorySecretStorage()
         secrets.isAvailable = secretsAvailable
+        return makeStore(secrets)
+    }
+
+    private func makeStore(_ secrets: InMemorySecretStorage) -> ProfileStore {
         let store = ProfileStore(defaults: defaults, secretStorage: secrets)
         Self.retained += [secrets, store]
         return store
@@ -266,6 +270,66 @@ final class ProfileLoadSafetyTests: XCTestCase {
         }
         let copies = keys("profiles_v3_unreadable_").compactMap { defaults.data(forKey: $0) }
         XCTAssertEqual(Set(copies), [Data("one".utf8), Data("two".utf8)])
+    }
+
+    func testOnlyTheNewestTwoSetAsideCopiesAreKept() {
+        let store = makeStore()
+        for text in ["one", "two", "three"] {
+            defaults.set(Data(text.utf8), forKey: "profiles_v3")
+            store.saveProfiles([Profile(name: "New")])
+        }
+        let copies = keys("profiles_v3_unreadable_").compactMap { defaults.data(forKey: $0) }
+        XCTAssertEqual(Set(copies), [Data("two".utf8), Data("three".utf8)])
+    }
+
+    // MARK: - Credentials in data that cannot be decoded
+
+    func testCredentialsOfABadEntryMoveToTheKeychain() throws {
+        let id = UUID()
+        let json = #"[{"id":"\#(id)","name":"Bad","refreshInterval":"fast","claudeSessionKey":"SECRET1","cliCredentialsJSON":"SECRET2"}]"#
+        defaults.set(Data(json.utf8), forKey: "profiles_v3")
+        let secrets = InMemorySecretStorage()
+        let store = makeStore(secrets)
+        _ = store.loadProfiles()
+        store.saveProfiles([Profile(name: "New")])
+
+        XCTAssertEqual(try storedNames(), ["Bad", "New"])
+        XCTAssertEqual(try storedEntries()[0]["refreshInterval"] as? String, "fast")
+        let stored = String(decoding: try XCTUnwrap(defaults.data(forKey: "profiles_v3")), as: UTF8.self)
+        XCTAssertFalse(stored.contains("SECRET"))
+        XCTAssertEqual(secrets.loadProfileSecret(profileId: id, field: .claudeSessionKey), "SECRET1")
+        XCTAssertEqual(secrets.loadProfileSecret(profileId: id, field: .cliCredentialsJSON), "SECRET2")
+    }
+
+    func testBadEntryKeepsItsCredentialsWithoutAKeychain() throws {
+        let json = #"[{"id":"\#(UUID())","name":"Bad","refreshInterval":"fast","claudeSessionKey":"SECRET1"}]"#
+        defaults.set(Data(json.utf8), forKey: "profiles_v3")
+        makeStore(secretsAvailable: false).saveProfiles([Profile(name: "New")])
+        XCTAssertEqual(try storedEntries()[0]["claudeSessionKey"] as? String, "SECRET1")
+    }
+
+    func testBadEntryDoesNotReplaceTheCredentialsOfASavedProfileWithTheSameID() throws {
+        let good = Profile(name: "Good", claudeSessionKey: "GOOD")
+        let json = #"[{"id":"\#(good.id)","name":"Bad","refreshInterval":"fast","claudeSessionKey":"OLD"}]"#
+        defaults.set(Data(json.utf8), forKey: "profiles_v3")
+        let secrets = InMemorySecretStorage()
+        makeStore(secrets).saveProfiles([good])
+        XCTAssertEqual(secrets.loadProfileSecret(profileId: good.id, field: .claudeSessionKey), "GOOD")
+    }
+
+    func testSetAsideCopyHasNoCredentials() throws {
+        // Cut off inside the last value, with escaped quotes and a byte that is not UTF-8.
+        var data = Data(#"[{"name":"A","claudeSessionKey" : "SECRET1","cliCredentialsJSON":"{\"t\":\"SECRET2\"}","x":"kept"},{"apiSessionKey":"SECRET3 \"SEC"#.utf8)
+        data.insert(0xFF, at: 0)
+        defaults.set(data, forKey: "profiles_v3")
+        makeStore().saveProfiles([Profile(name: "New")])
+
+        let copy = try XCTUnwrap(defaults.data(forKey: XCTUnwrap(keys("profiles_v3_unreadable_").first)))
+        XCTAssertEqual(copy.first, 0xFF)
+        XCTAssertEqual(
+            String(decoding: copy.dropFirst(), as: UTF8.self),
+            #"[{"name":"A","claudeSessionKey" : "REDACTED","cliCredentialsJSON":"REDACTED","x":"kept"},{"apiSessionKey":"REDACTED"#
+        )
     }
 
     // MARK: - Backup

@@ -82,7 +82,7 @@ class ProfileStore {
                 }
             }
             var data = try encoder.encode(profiles)
-            let keptEntries = entriesToKeepOnSave()
+            let keptEntries = movingSecretsToKeychain(entriesToKeepOnSave(), savedIds: Set(profiles.map(\.id)))
             if !keptEntries.isEmpty {
                 data = try Self.splice(keptEntries, into: data)
             }
@@ -183,18 +183,52 @@ class ProfileStore {
         return []
     }
 
-    /// Copies unreadable profile data to `profiles_v3_unreadable_<timestamp>`. The copy is
-    /// exact, as in upstream, so it can hold credentials that were already in cleartext in
-    /// this plist (a build without a Keychain, or a failed Keychain write). They cannot be
-    /// stripped from data that does not parse.
+    /// Moves credentials that an undecodable entry still has in cleartext to the Keychain,
+    /// as a save does for the profiles that decode. A build that can read the entry finds
+    /// them there. A value stays in the entry if its Keychain write fails, if the entry has
+    /// no profile ID, or if a saved profile has the same ID and owns those Keychain items.
+    private func movingSecretsToKeychain(_ entries: [UndecodableEntry], savedIds: Set<UUID>) -> [UndecodableEntry] {
+        guard !keychainService.profileSecretStorageKnownUnavailable else { return entries }
+        return entries.map { entry in
+            guard var object = (try? JSONSerialization.jsonObject(with: entry.raw)) as? [String: Any],
+                  let id = (object["id"] as? String).flatMap(UUID.init(uuidString:)),
+                  !savedIds.contains(id) else { return entry }
+            var moved = false
+            for (key, field) in Self.secretFields {
+                guard let value = object[key] as? String, persistSecret(value, id, field) else { continue }
+                object[key] = nil
+                moved = true
+            }
+            guard moved, let raw = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]) else { return entry }
+            return UndecodableEntry(index: entry.index, raw: raw)
+        }
+    }
+
+    /// Copies unreadable profile data to `profiles_v3_unreadable_<timestamp>` and keeps the
+    /// newest two copies. Credential values are replaced: the data can hold some in cleartext
+    /// (a build without a Keychain, or a failed Keychain write), and nothing would ever
+    /// remove them from the copy.
     private func setAsideUnreadableProfiles(_ stored: Any) {
         var timestamp = Int(Date().timeIntervalSince1970)
         while defaults.object(forKey: Keys.profilesUnreadablePrefix + String(timestamp)) != nil {
             timestamp += 1
         }
         let key = Keys.profilesUnreadablePrefix + String(timestamp)
-        defaults.set(stored, forKey: key)
-        LoggingService.shared.logError("ProfileStore: Unreadable profiles copied to \(key)")
+        switch stored {
+        case let data as Data:
+            defaults.set(Self.redactingSecrets(in: data), forKey: key)
+        case let text as String:
+            defaults.set(String(decoding: Self.redactingSecrets(in: Data(text.utf8)), as: UTF8.self), forKey: key)
+        default:
+            // No version of the app stored another type, so there is nothing to recover.
+            LoggingService.shared.logError("ProfileStore: Stored profiles had an unexpected type and were replaced")
+            return
+        }
+        let copies = defaults.dictionaryRepresentation().keys
+            .filter { $0.hasPrefix(Keys.profilesUnreadablePrefix) }
+            .sorted(by: >)
+        copies.dropFirst(2).forEach { defaults.removeObject(forKey: $0) }
+        LoggingService.shared.logError("ProfileStore: Unreadable profiles copied to \(key), without credentials")
     }
 
     // MARK: - Backup
